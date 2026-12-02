@@ -27,9 +27,13 @@
     return f && f.length === 9 ? f.slice(0, 2) + ' ' + f.slice(2, 5) + ' ' + f.slice(5, 8) + ' ' + f.slice(8) : f || '';
   }
 
+  // Le répertoire écrit 1900-01-01 quand il ne connaît pas une date, et contient quelques années mal saisies (0202, 0026) :
+  // une année antérieure à 1901 n'est pas une date connue.
+  const connue = (iso) => /^\d{4}/.test(iso || '') && iso.slice(0, 4) > '1900';
+
   function date(iso) {
-    const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(iso || '');
-    return m ? (m[3] === '01' ? '1er' : String(Number(m[3]))) + ' ' + MOIS[Number(m[2]) - 1] + ' ' + m[1] : '';
+    const m = connue(iso) && /^(\d{4})-(\d\d)-(\d\d)/.exec(iso);
+    return m ?(m[3] === '01' ? '1er' : String(Number(m[3]))) + ' ' + MOIS[Number(m[2]) - 1] + ' ' + m[1] : '';
   }
 
   function nombre(n) {
@@ -42,7 +46,7 @@
 
   /** Période d'une autorisation, et si son échéance est passée à la date donnée (AAAA-MM-JJ). */
   function periode(debut, fin, aujourdhui) {
-    const de = (debut || '').slice(0, 4); const a = (fin || '').slice(0, 4);
+    const de = connue(debut) ? debut.slice(0, 4) : ''; const a = connue(fin) ? fin.slice(0, 4) : '';
     return { texte: a ? (de ? de + ' à ' + a : "jusqu'en " + a) : de ? 'depuis ' + de : '', depassee: Boolean(fin) && fin < aujourdhui };
   }
 

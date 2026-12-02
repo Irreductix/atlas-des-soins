@@ -62,6 +62,10 @@ test('un établissement en activité garde son identité, sa position et sa fami
   assert.equal(etablissementDeLigne(etab(FERME)), null);
   assert.equal(FAMILLES[etablissementDeLigne(etab(PHARMACIE)).famille].cle, 'pharmacie');
   assert.equal(FAMILLES[etablissementDeLigne(etab(EHPAD)).famille].cle, 'age');
+  const nord = (codePostal) => etablissementDeLigne(etab({ ...EHPAD, code_postal: codePostal, departement: '971', departement_libelle: 'Guadeloupe' }));
+  assert.deepEqual([nord('97150').departement, nord('97150').departementLibelle], ['978', 'Saint-Martin'], 'Saint-Martin rangé à part, même rattaché à la Guadeloupe');
+  assert.deepEqual([nord('97133').departement, nord('97133').departementLibelle], ['977', 'Saint-Barthélemy']);
+  assert.equal(nord('97100').departement, '971');
   assert.equal(FAMILLES[rangFamille({ categorie: '365', categorieLibelle: '', domaine: 'SAN', secteur: 'privé lucratif', soins: [] })].cle, 'clinique');
   assert.equal(FAMILLES[rangFamille({ categorie: '999', categorieLibelle: 'Service', domaine: 'SOC', secteur: '', soins: [] })].cle, 'social');
   assert.deepEqual(decouper('a;"b;c";"d ""e"""', ';'), ['a', 'b;c', 'd "e"']);
@@ -138,6 +142,10 @@ test('les outils de la page : noms, dates, périodes, écarts, recherche, dépar
   assert.deepEqual(O.periode('2024-11-28', '2031-11-30', '2026-11-25'), { texte: '2024 à 2031', depassee: false });
   assert.deepEqual(O.periode('2007-02-20', '2023-03-19', '2026-11-25'), { texte: '2007 à 2023', depassee: true });
   assert.deepEqual(O.periode('2013-03-29', '', '2026-11-25'), { texte: 'depuis 2013', depassee: false });
+  assert.deepEqual(O.periode('1900-01-01', '', '2026-11-25'), { texte: '', depassee: false }, 'la date par défaut du répertoire ne s\'affiche pas');
+  assert.deepEqual(O.periode('1900-01-01', '2031-11-30', '2026-11-25'), { texte: "jusqu'en 2031", depassee: false });
+  assert.equal(O.date('0202-10-01'), '', 'une année mal saisie ne s\'affiche pas');
+  assert.equal(O.date('1900-01-01'), '');
   assert.equal(O.forme('Hospitalisation à temps complet'), 'hospitalisation complète');
   assert.deepEqual(O.ecart(81.4, 79.64), { sens: 'plus', texte: '1,8 point au-dessus de la moyenne nationale' });
   assert.deepEqual(O.ecart(78, 83.7), { sens: 'moins', texte: '5,7 points en dessous de la moyenne nationale' });

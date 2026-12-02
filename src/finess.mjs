@@ -118,6 +118,16 @@ export async function lireActivites(chemin) {
 
 const adresseDe = (l) => [l.numero_voie, l.complement_voie, l.type_voie, l.libelle_voie].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || l.adresse_ligne_4 || l.lieu_dit || '';
 
+// Saint-Barthélemy et Saint-Martin ne sont plus des communes de la Guadeloupe depuis 2007, mais une partie du répertoire
+// les y rattache encore (anciens codes communes 97123 et 97127). Leur code postal, lui, ne trompe pas.
+const COLLECTIVITES = { 97133: ['977', 'Saint-Barthélemy'], 97150: ['978', 'Saint-Martin'] };
+
+/** Le département ou la collectivité d'outre-mer d'un établissement. */
+export function territoire(l) {
+  const collectivite = COLLECTIVITES[l.code_postal];
+  return collectivite ? { departement: collectivite[0], departementLibelle: collectivite[1] } : { departement: l.departement, departementLibelle: l.departement_libelle };
+}
+
 /** Un établissement en activité tel que l'atlas le garde, ou null s'il est fermé. */
 export function etablissementDeLigne(l, soins) {
   if (l.etat !== 'A' || l.date_fermeture) return null;
@@ -125,7 +135,7 @@ export function etablissementDeLigne(l, soins) {
   const place = l.latitude !== '' && l.longitude !== '' && latitude >= -60 && latitude <= 72 && longitude >= -180 && longitude <= 180;
   const e = {
     finess: l.finess_et, nom: l.nom_long || l.nom_court, nomCourt: l.nom_court, categorie: l.categorie, categorieLibelle: l.categorie_libelle, domaine: l.domaine,
-    secteur: l.secteur, adresse: adresseDe(l), codePostal: l.code_postal, commune: l.commune_acheminement, departement: l.departement, departementLibelle: l.departement_libelle,
+    secteur: l.secteur, adresse: adresseDe(l), codePostal: l.code_postal, commune: l.commune_acheminement, ...territoire(l),
     latitude: place ? latitude : null, longitude: place ? longitude : null, positionCalculee: l.latitude_longitude_origine === 'calcul',
     telephone: l.telephone, siret: l.siret, ouverture: l.date_ouverture, premiereAutorisation: l.date_premiere_autorisation,
     ej: l.ej_denomination, ejFiness: l.finess_ej, ejStatut: l.ej_statut_juridique_libelle, ght: l.ght_nom, ghtRole: l.ght_role,

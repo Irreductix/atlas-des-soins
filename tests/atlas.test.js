@@ -46,6 +46,9 @@ test('une ligne d\'activité devient une autorisation lisible, et les autorisati
   assert.deepEqual([a.activite, a.objet, a.formes, a.debut, a.fin, a.attente], ['Chirurgie', 'Adultes, Urologie', ['Hospitalisation ambulatoire'], '2024-11-28', '2031-11-30', false], 'les « Pas de… » disparaissent');
   assert.equal(autorisationDeLigne(LIGNES_ACTIVITES[3]).formes.length, 0, 'le caractère saisonnier n\'est pas un mode de prise en charge');
   assert.equal(autorisationDeLigne(LIGNES_ACTIVITES[4]).attente, true);
+  for (const nature of ['ASDR', 'AER']) {
+    assert.equal(autorisationDeLigne({ ...LIGNES_ACTIVITES[4], nature }).attente, false, `${nature} : la mise en œuvre n'est pas enregistrée, l'atlas ne dit pas qu'elle manque`);
+  }
 
   const groupes = regrouperAutorisations(LIGNES_ACTIVITES.slice(0, 5).map(autorisationDeLigne));
   assert.deepEqual(groupes.map((g) => g.genre + ':' + g.activite + ':' + g.lignes.length), ['soins:Chirurgie:2', "soins:Médecine d'urgence:1", 'autres:Lactarium:1'], 'les activités de soins d\'abord, les plus fournies en tête');

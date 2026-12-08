@@ -62,6 +62,10 @@ export function soinDeLigne(l) {
   return ORDRE_SOINS.find((s) => SOINS[s][regime].includes(l.activite)) ?? null;
 }
 
+// Le répertoire n'enregistre pas la mise en œuvre de la plupart des activités ASDR et AER (laboratoires,
+// centres de santé, CMP…) : leur statut « non mise en œuvre » veut seulement dire « non enregistrée ».
+const MISE_EN_OEUVRE_NON_SUIVIE = new Set(['ASDR', 'AER']);
+
 /**
  * Une ligne d'activité devient une autorisation lisible : l'activité, ce qu'elle couvre,
  * les modes de prise en charge, la période, et si elle est mise en œuvre.
@@ -77,7 +81,7 @@ export function autorisationDeLigne(l) {
     appareils: l.nb_appareils && l.nb_appareils !== '0' ? Number(l.nb_appareils) : 0,
     debut: l.date_debut || '',
     fin: l.date_fin || '',
-    attente: l.statut !== '1',
+    attente: l.statut !== '1' && !MISE_EN_OEUVRE_NON_SUIVIE.has(l.nature),
   };
 }
 

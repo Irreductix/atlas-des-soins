@@ -36,8 +36,14 @@ jobs:
           unzip -q -o sources/finess.zip etablissements.csv activites.csv structures-resume.json -d sources/finess
       - name: Base de la HAS
         run: curl -sSfL -o sources/valeurs.csv https://minio.data.has-sante.fr/bqss/prod/valeurs.csv
-      - name: Données de l'atlas
-        run: node scripts/construire.mjs --finess sources/finess --has sources/valeurs.csv --sortie site/donnees
+      - name: Communes
+        run: |
+          curl -sSfL --retry 3 -o sources/communes.json "https://geo.api.gouv.fr/communes?fields=nom,codesPostaux,codeDepartement,centre,population&zone=metro,drom,com&format=json"
+          curl -sSfL --retry 3 -o sources/arrondissements.json "https://geo.api.gouv.fr/communes?type=arrondissement-municipal&fields=nom,codesPostaux,codeDepartement,centre,population&format=json"
+      - name: Prix des EHPAD
+        run: node scripts/telecharger-ehpad.mjs sources/ehpad
+      - name: Données et pages de l'atlas
+        run: node scripts/construire.mjs --finess sources/finess --has sources/valeurs.csv --ehpad sources/ehpad --communes sources/communes.json,sources/arrondissements.json --sortie site/donnees --pages site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

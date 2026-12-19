@@ -4,9 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>L'atlas des soins</title>
-<meta name="description" content="La carte des établissements de santé de France : hôpitaux, cliniques, centres de santé, pharmacies, établissements sociaux et médico-sociaux. Pour chacun, une fiche : autorisations, activité, certification, satisfaction des patients.">
+<meta name="description" content="Trouver un établissement de santé près de chez soi : urgences, maternité, pharmacie, centre de santé, EHPAD. Une carte de toute la France, et pour chacun une fiche : coordonnées, activité, certification, avis des patients.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://data.geopf.fr; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://atlas-des-soins.irreductix.fr/">
+<meta property="og:title" content="L'atlas des soins">
+<meta property="og:description" content="Trouver un établissement de santé près de chez soi, et savoir ce qu'il fait.">
+<meta property="og:url" content="https://atlas-des-soins.irreductix.fr/">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://atlas-des-soins.irreductix.fr/partage.jpg">
 <link rel="icon" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
@@ -18,10 +24,10 @@
     <span class="logo-atlas"><svg class="marque-atlas" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><path fill="var(--e)" fill-rule="evenodd" d="M18 6H78V44L48 74L18 44ZM42.6 18L53.4 18L53.4 27.6L63 27.6L63 38.4L53.4 38.4L53.4 48L42.6 48L42.6 38.4L33 38.4L33 27.6L42.6 27.6Z"/><path fill="var(--signal)" d="M12 48L48 84L84 48V62L48 96L12 62Z"/></svg><span class="mot">L'atlas <b>des soins</b></span></span>
   </a>
   <div class="recherche" role="search">
-    <input type="search" id="recherche" placeholder="Chercher un hôpital, une clinique, une commune" autocomplete="off" aria-label="Chercher un établissement" aria-controls="resultats">
-    <ul id="resultats" role="listbox" hidden></ul>
+    <input type="search" id="recherche" placeholder="Chercher un nom : hôpital, pharmacie, EHPAD, commune" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Chercher un établissement par son nom" aria-controls="resultats">
+    <ul class="propositions" id="resultats" role="listbox" aria-label="Établissements et communes" hidden></ul>
   </div>
-  <nav class="liens"><a href="#a-propos">À propos et sources</a></nav>
+  <nav class="liens"><a href="departements.html">Par département</a><a href="#a-propos">À propos et sources</a></nav>
   <a class="irx" href="https://irreductix.fr/" title="Le collectif Irréductix"><img src="irreductix-logo-sombre-transparent.svg" alt="Irréductix"></a>
 </header>
 
@@ -29,18 +35,35 @@
 
 <div class="viseur" aria-hidden="true"></div>
 
-<aside class="legende repliee" id="legende" aria-label="Types d'établissements">
-  <button class="replier" id="replier" type="button">Types d'établissements et territoires</button>
-  <h2>Sur la carte</h2>
-  <p id="resume">Chargement…</p>
-  <div id="familles"></div>
-  <div class="territoires" id="territoires" aria-label="Aller à un territoire"></div>
+<aside class="legende repliee" id="legende" aria-label="Trouver un établissement">
+  <div class="onglets" id="onglets" role="tablist" aria-label="Chercher ou parcourir la carte">
+    <button type="button" role="tab" id="onglet-trouver" aria-controls="vue-trouver" aria-selected="true">Près de chez moi</button>
+    <button type="button" role="tab" id="onglet-carte" aria-controls="vue-carte" aria-selected="false" tabindex="-1">Sur la carte</button>
+  </div>
+  <div class="vue" id="vue-trouver" role="tabpanel" aria-labelledby="onglet-trouver">
+    <div class="champ"><label for="besoin">Je cherche</label><select id="besoin"><option value="">Choisir dans la liste</option></select></div>
+    <div class="champ"><label for="lieu">Près de</label><input id="lieu" type="text" placeholder="Commune ou code postal" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="lieux"><ul class="propositions" id="lieux" role="listbox" aria-label="Communes" hidden></ul></div>
+    <button type="button" class="touche" id="ici">Autour de moi</button>
+    <div id="consigne"></div>
+    <div class="champ" id="choix-tri" hidden><label for="tri">Classer</label><select id="tri"><option value="">Les plus proches</option><option value="prix">Les moins chers à moins de 30 km</option></select></div>
+    <p id="bilan" role="status"></p>
+    <ol id="trouves"></ol>
+    <button type="button" class="touche" id="plus" hidden>En voir plus</button>
+  </div>
+  <div class="vue" id="vue-carte" role="tabpanel" aria-labelledby="onglet-carte" hidden>
+    <p id="resume">Chargement…</p>
+    <div id="familles"></div>
+    <div class="territoires" id="territoires" aria-label="Aller à un territoire"></div>
+  </div>
 </aside>
+
+<aside class="panier" id="panier" aria-label="Comparaison" hidden></aside>
 
 <div class="voile" id="voile"><article class="fiche" id="fiche" role="dialog" aria-modal="true" aria-labelledby="nom"></article></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="outils.js"></script>
+<script src="fiche.js"></script>
 <script src="atlas.js"></script>
 </body>
 </html>

@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
 
+import { BESOINS, besoinsDe } from '../src/besoins.mjs';
+import { lirePrix, prixAffiche, prixDeLigne } from '../src/ehpad.mjs';
 import { FAMILLES, rangFamille } from '../src/familles.mjs';
 import { autorisationDeLigne, decouper, etablissementDeLigne, regrouperAutorisations, soinDeLigne } from '../src/finess.mjs';
 import { VARIABLES, lireValeurs, qualiteDe } from '../src/has.mjs';
@@ -12,7 +14,7 @@ import { LOGOS, logoDe } from '../src/logos.mjs';
 import { construire } from '../scripts/construire.mjs';
 
 vm.runInThisContext(readFileSync(new URL('../site/outils.js', import.meta.url), 'utf8'));
-const O = globalThis.AtlasOutils;
+const O = globalThis.AtlasOutils; const F = globalThis.AtlasFiche;
 
 const ETABLISSEMENTS = ['finess_et', 'finess_ej', 'nom_court', 'nom_long', 'siret', 'categorie', 'categorie_libelle', 'domaine', 'etat', 'date_ouverture', 'date_premiere_autorisation', 'date_fermeture',
   'numero_voie', 'type_voie', 'libelle_voie', 'complement_voie', 'lieu_dit', 'adresse_ligne_4', 'code_postal', 'commune_acheminement', 'departement', 'departement_libelle', 'latitude', 'longitude', 'telephone',
@@ -102,14 +104,98 @@ test('la base de la HAS donne, par établissement, la dernière valeur de chaque
   assert.equal(qualiteDe(new Map()), null);
 });
 
+const PRIX = ['"finessEt";"prixHebPermCs";"prixHebPermCd";"prixHebPermCsa";"prixHebPermCda";"prixHebTempCs";"prixHebTempCsa";"AUTRE_PRESTATION_INCLUSE";"TARIF_GIR_12";"TARIF_GIR_34";"TARIF_GIR_56";"DATE_MAJ"'];
+const ligneDePrix = (finess, seule, aide, date) => `"${finess}";${seule};;${aide};;;;"Wifi ; télévision";"21,94";"13,93";"5,91";"${date} 17:49:54.987"`;
+function dossierDePrix() {
+  const dossier = mkdtempSync(join(tmpdir(), 'atlas-prix-'));
+  writeFileSync(join(dossier, '2025.csv'), [...PRIX, ligneDePrix('974000011', '"70"', '"60,5"', '2025-06-01'), ligneDePrix('440000001', '', '"0,01"', '2025-06-01')].join('\r\n'));
+  writeFileSync(join(dossier, '202601.csv'), [...PRIX, ligneDePrix('974000011', '"72,4"', '"61"', '2026-01-20')].join('\r\n'));
+  writeFileSync(join(dossier, 'notice.txt'), 'à ignorer');
+  return dossier;
+}
+
+test('les prix des EHPAD : la dernière déclaration l\'emporte, les montants absurdes sont écartés', async () => {
+  const prix = await lirePrix(dossierDePrix());
+  assert.deepEqual([...prix], [['974000011', { seule: 72.4, aideSeule: 61, gir12: 21.94, gir34: 13.93, gir56: 5.91, date: '2026-01-20' }]]);
+  assert.equal(prixAffiche(prix.get('974000011')).prix, 72.4);
+  assert.deepEqual(prixAffiche(prixDeLigne({ prixHebPermCsa: '58,2' })), { prix: 58.2, prixAide: 1 });
+  assert.deepEqual(prixAffiche(undefined), {});
+  assert.equal(prixDeLigne({ prixHebPermCs: '777,84', TARIF_GIR_12: '20' }), null);
+});
+
+test('un établissement répond aux besoins que disent sa catégorie et ses autorisations', () => {
+  const lieu = (categorie, soins = []) => ({ categorie, soins });
+  const a = (activite, objet = '', attente = false) => ({ activite, objet, attente });
+  const urgence = (objet, attente) => besoinsDe(lieu('355'), [a("Médecine d'urgence", objet, attente)]);
+  assert.deepEqual(urgence('Structure des urgences, Adulte et pédiatrique'), ['urgences']);
+  assert.deepEqual(urgence('SU Structure des urgences'), ['urgences']);
+  assert.deepEqual(urgence('Structure des urgences, Pédiatrique'), ['urgences-enfants']);
+  assert.deepEqual(urgence('SUP Structure des urgences pédiatriques'), ['urgences-enfants']);
+  assert.deepEqual(urgence('SMUR, Adulte et pédiatrique'), [], 'un SMUR seul n\'accueille personne');
+  assert.deepEqual(urgence('Structure des urgences, Adulte et pédiatrique', true), [], 'un service pas encore ouvert n\'est pas proposé');
+  assert.deepEqual(besoinsDe(lieu('355', ['obs']), [a('Gynécologique-Obstétrique, Néonatologie, Réanimation néonatale', 'Gynécologie obstétrique')]), ['maternite']);
+  assert.deepEqual(besoinsDe(lieu('124'), [a('Activité dentaire unique')]), ['dentaire'], 'un centre seulement dentaire n\'est pas un centre de santé où voir un médecin');
+  assert.deepEqual(besoinsDe(lieu('124'), [a('Activité médicale et paramédicale')]), ['sante']);
+  assert.deepEqual(besoinsDe(lieu('209')), ['aide-domicile', 'soins-domicile']);
+  assert.deepEqual(besoinsDe(lieu('355'), [], { activite: { maternite: { ivg: 120 } } }), ['ivg']);
+  assert.equal(new Set(BESOINS.map((b) => b.cle)).size, BESOINS.length);
+  for (const b of BESOINS) assert.ok(!b.alerte || F.ALERTES[b.alerte], b.cle + ' : alerte inconnue');
+});
+
+test('la recherche par morceaux et par commune', () => {
+  assert.deepEqual(O.morceaux('PHARMACIE DU PORT SAINT-NAZAIRE'), ['po', 'na'], 'les mots courants ne rangent rien');
+  assert.deepEqual(O.morceaux('pharmacie'), ['ph'], 'sauf s\'il n\'y a qu\'eux');
+  assert.deepEqual(O.morceaux('  '), []);
+  const communes = [['Nantes', '44000 44100 44200 44300', 47.2, -1.5, '44'], ['Saint-Nazaire', '44600', 47.3, -2.2, '44'], ['Nantes-en-Ratier', '38350', 44.9, 5.8, '38'], ['La Baule-Escoublac', '44500', 47.3, -2.4, '44'], ['Saint-Étienne', '42000 42100', 45.4, 4.4, '42']];
+  const noms = (saisie) => O.chercherCommunes(communes, saisie).map((c) => c[0]);
+  assert.deepEqual(noms('nantes'), ['Nantes', 'Nantes-en-Ratier']);
+  assert.deepEqual(noms('st naz'), ['Saint-Nazaire']);
+  assert.deepEqual(noms('st etienne'), ['Saint-Étienne']);
+  assert.deepEqual(noms('44200'), ['Nantes']);
+  assert.deepEqual(noms('chu nantes'), []);
+  assert.deepEqual(noms(''), []);
+});
+
+test('autour d\'un point : les plus proches, même de l\'autre côté d\'une limite de département', async () => {
+  const e = (nom, latitude, longitude, besoins = ['maternite']) => ({ nom, latitude, longitude, besoins });
+  const contenu = { A: [e('a loin', 47.9, 1.0), e('a pharmacie', 47.0, 1.0, ['pharmacie']), e('a sans position', null, null)], B: [e('b tout près', 47.0, 2.05)], C: [e('c', 47.0, 3.5)], D: [e('d au bout du monde', -21, 55)] };
+  const departements = [{ code: 'A', boite: [46.9, 0.9, 48, 2.0] }, { code: 'B', boite: [46.9, 2.0, 48, 3] }, { code: 'C', boite: [46.9, 3.0, 48, 4] }, { code: 'D', boite: [-22, 55, -20, 56] }, { code: 'E', boite: null }];
+  const charges = []; const charger = async (code) => { charges.push(code); return { etablissements: contenu[code] }; };
+  const point = { latitude: 47.0, longitude: 1.95 };
+  const chercher = async (o) => (await O.autour({ departements, charger, point, besoin: 'maternite', nombre: 1, ...o })).map((x) => x.e.nom);
+  assert.deepEqual(await chercher({}), ['b tout près']);
+  assert.deepEqual(charges, ['A', 'B'], 'les départements trop loin pour faire mieux ne sont pas chargés');
+  assert.deepEqual(await chercher({ nombre: 9 }), ['b tout près', 'c', 'a loin']);
+  assert.deepEqual(await chercher({ rayon: 20 }), ['b tout près']);
+  assert.deepEqual(await chercher({ besoin: 'dialyse' }), []);
+  assert.equal(O.distance(0.4), 'moins de 1 km'); assert.equal(O.distance(7.62), '7,6 km'); assert.equal(O.distance(34.4), '34 km');
+  assert.match(O.itineraire(47.2, -1.5, 'Linux; Android 15'), /^geo:47\.2,-1\.5/);
+  assert.match(O.itineraire(47.2, -1.5, 'iPhone'), /maps\.apple\.com/);
+  assert.match(O.itineraire(47.2, -1.5, 'Windows NT'), /^https:\/\/www\.openstreetmap\.org\/directions\?to=47\.2%2C-1\.5$/);
+});
+
+test('la comparaison ne garde que les lignes renseignées, et rien ne s\'exécute depuis un nom', () => {
+  const france = { soins: { med: 'médecine' }, familles: [{ nom: 'Hôpitaux publics' }], instantane: '2026-11-01' };
+  const lieu = (nom, detail) => ({ e: { finess: '440000271', nom, famille: 0, categorie: 'Centre hospitalier', secteur: 'public', adresse: '', codePostal: '44000', commune: 'NANTES', telephone: '0240083333', soins: ['med'], departement: '44', latitude: 47.2, longitude: -1.5 }, detail });
+  const a = lieu('CH <img src=x onerror=alert(1)>', { qualite: { satisfaction: [{ nom: 'Chirurgie ambulatoire', note: 78.2, france: 77, detail: [] }] } }); const b = lieu('CH B', null);
+  const lignes = Object.fromEntries(F.lignesComparees([a, b], france));
+  assert.ok(lignes['Satisfaction : chirurgie ambulatoire'][0].includes('78,2') && lignes['Satisfaction : chirurgie ambulatoire'][1] === '');
+  assert.equal('Lits' in lignes, false);
+  const fiche = F.ecrire({ e: a.e, detail: a.detail, france, voisins: [], aujourdhui: '2026-12-19', lien: (r, t) => t });
+  for (const h of [F.comparer([a, b], france), fiche]) assert.equal(/<img src=x/i.test(h), false);
+  assert.ok(fiche.includes('href="tel:0240083333"'));
+});
+
 test('la construction écrit la France, un fichier par département, les fiches détaillées et la recherche', async () => {
   const entree = mkdtempSync(join(tmpdir(), 'atlas-finess-')); const sortie = join(mkdtempSync(join(tmpdir(), 'atlas-site-')), 'donnees');
   writeFileSync(join(entree, 'etablissements.csv'), '﻿' + [ETABLISSEMENTS.join(';'), ...[HOPITAL, ANNEXE, PHARMACIE, EHPAD, FERME].map((e) => ligne(ETABLISSEMENTS, e))].join('\n') + '\n');
   writeFileSync(join(entree, 'activites.csv'), '﻿' + [ACTIVITES.join(';'), ...LIGNES_ACTIVITES.map((a) => ligne(ACTIVITES, a))].join('\n') + '\n');
   writeFileSync(join(entree, 'structures-resume.json'), JSON.stringify({ generatedAt: '2026-11-01T03:04:54Z' }));
-  const france = await construire({ finess: entree, has: valeurs(entree), sortie });
+  const communes = join(entree, 'communes.json'); const pages = join(sortie, '..', 'pages'); mkdirSync(pages);
+  writeFileSync(communes, JSON.stringify([{ nom: 'Nantes-en-Ratier', codesPostaux: ['38350'], codeDepartement: '38', centre: { coordinates: [5.8, 44.9] }, population: 400 }, { nom: 'Nantes', codesPostaux: ['44000', '44100'], codeDepartement: '44', centre: { coordinates: [-1.55, 47.21] }, population: 320000 }, { nom: 'Archipel', codesPostaux: [] }]));
+  const france = await construire({ finess: entree, has: valeurs(entree), ehpad: dossierDePrix(), communes: [communes], pages, sortie });
 
-  assert.deepEqual([france.etablissements, france.fiches, france.sansPosition, france.instantane, france.qualite], [4, 2, 1, '2026-11-01', true]);
+  assert.deepEqual([france.etablissements, france.fiches, france.sansPosition, france.instantane, france.qualite], [4, 3, 1, '2026-11-01', true]);
   assert.deepEqual(france.departements.map((d) => [d.code, d.nom, d.n, d.territoire]), [['44', 'Loire-Atlantique', 3, 0], ['974', 'La Réunion', 1, 1]]);
   const loire = france.departements[0];
   assert.deepEqual(loire.familles.map((n, i) => (n ? FAMILLES[i].cle + n : '')).filter(Boolean), ['hopital2', 'pharmacie1']);
@@ -118,12 +204,12 @@ test('la construction écrit la France, un fichier par département, les fiches 
   const departement = JSON.parse(readFileSync(join(sortie, 'departements', '44.json'), 'utf8'));
   const c = Object.fromEntries(departement.colonnes.map((n, i) => [n, i]));
   const hopital = departement.lignes.find((l) => l[c.finess] === '440000271');
-  assert.deepEqual([hopital[c.nom], hopital[c.soins], hopital[c.detail], hopital[c.latitude]], ['CHU DE NANTES SITE HOTEL DIEU', 'chir urg', 1, 47.2117]);
+  assert.deepEqual([hopital[c.nom], hopital[c.soins], hopital[c.detail], hopital[c.latitude]], ['CHU DE NANTES SITE HOTEL DIEU', 'chir urg', 2, 47.2117]);
   assert.deepEqual(departement.lignes.find((l) => l[c.finess] === '440012345')[c.detail], 0, 'une pharmacie sans autorisation n\'a pas de fiche détaillée');
   assert.equal(departement.lignes.some((l) => l[c.finess] === '440099999'), false, 'un établissement fermé n\'est pas dans l\'atlas');
 
   assert.deepEqual(readdirSync(join(sortie, 'fiches', '44')), ['440000271.json', '440044428.json'], 'l\'annexe n\'a que le logo de son entité, mais a sa fiche');
-  assert.equal(existsSync(join(sortie, 'fiches', '974')), false);
+  assert.equal(JSON.parse(readFileSync(join(sortie, 'fiches', '974', '974000011.json'), 'utf8')).prix.seule, 72.4, 'un EHPAD a sa fiche dès que son prix est connu');
   const fiche = JSON.parse(readFileSync(join(sortie, 'fiches', '44', '440000271.json'), 'utf8'));
   assert.deepEqual([fiche.siret, fiche.ouverture, fiche.ejFiness, fiche.maj], ['26440013600012', '1967-01-01', '440000289', '2026-10-02']);
   assert.deepEqual(fiche.autorisations.map((g) => g.activite), ['Chirurgie', "Médecine d'urgence", 'Lactarium']);
@@ -133,6 +219,24 @@ test('la construction écrit la France, un fichier par département, les fiches 
 
   const recherche = JSON.parse(readFileSync(join(sortie, 'recherche.json'), 'utf8'));
   assert.deepEqual(recherche.map((l) => l[0]), ['440000271'], 'la recherche nationale porte sur les établissements de soins placés sur la carte');
+
+  assert.deepEqual([hopital[c.besoins], JSON.parse(readFileSync(join(sortie, 'departements', '974.json'), 'utf8')).lignes[0].slice(c.besoins, c.prix + 1)], ['urgences chirurgie', ['ehpad', 72.4]]);
+  assert.deepEqual(france.besoins.map((b) => [b.cle, b.n]), [['urgences', 1], ['pharmacie', 1], ['chirurgie', 1], ['ehpad', 1]], 'un besoin sans établissement n\'est pas proposé');
+  assert.deepEqual(JSON.parse(readFileSync(join(sortie, 'index', 'po.json'), 'utf8')), [['440012345', 'PHARMACIE DU PORT', 'NANTES', '44', 5]]);
+  assert.equal(france.index.na, 2);
+  assert.deepEqual(JSON.parse(readFileSync(join(sortie, 'communes', 'na.json'), 'utf8')).map((x) => x[0]), ['Nantes', 'Nantes-en-Ratier'], 'la plus peuplée d\'abord');
+  assert.equal(JSON.parse(readFileSync(join(sortie, 'communes', '44.json'), 'utf8'))[0][1], '44000 44100');
+
+  assert.deepEqual(readdirSync(join(pages, 'etablissement')), ['440000271.html']);
+  const html = readFileSync(join(pages, 'etablissement', '440000271.html'), 'utf8');
+  assert.match(html, /<title>CHU de Nantes Site Hotel Dieu : adresse, téléphone, soins<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/atlas-des-soins\.irreductix\.fr\/etablissement\/440000271\.html">/);
+  assert.match(html, /href="\.\.\/#44\/440044428"/, 'l\'annexe n\'a pas de page : le lien va à la carte');
+  assert.match(html, /src="\.\.\/logos\//);
+  assert.equal(JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)[1]).identifier.value, '440000271');
+  assert.match(readFileSync(join(pages, 'departement', '44.html'), 'utf8'), /Les urgences.*440000271\.html/s);
+  assert.equal(existsSync(join(pages, 'departement', '974.html')), false, 'pas de page pour un département sans établissement de soins');
+  assert.equal((readFileSync(join(pages, 'sitemap.xml'), 'utf8').match(/<loc>/g) || []).length, 4);
 });
 
 test('les outils de la page : noms, dates, périodes, écarts, recherche, départements visibles', () => {

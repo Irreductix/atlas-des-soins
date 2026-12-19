@@ -12,11 +12,16 @@
 
   /** Le répertoire écrit les noms en capitales : on les rend lisibles sans toucher aux sigles. */
   function titre(s) {
-    return String(s || '').toLowerCase()
+    return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
       .replace(/(^|[\s'\-(/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase())
       .replace(SIGLES, (m) => m.toUpperCase())
       .replace(PETITS, (m) => m.toLowerCase())
       .replace(/ (D|L)'/g, (m) => m.toLowerCase());
+  }
+
+  /** Le nom de la commune, sans la mention postale « Cedex ». */
+  function commune(s) {
+    return titre(s).replace(/ Cedex.*$/i, '');
   }
 
   function telephone(t) {
@@ -113,13 +118,98 @@
   function chercher(fiches, saisie, maximum) {
     const mots = simple(saisie).split(/\s+/).filter(Boolean);
     if (!mots.length) return [];
-    const trouves = [];
+    const trouves = []; const premier = (f) => (f.cleNom.startsWith(mots[0]) ? 0 : 1);
     for (const f of fiches) {
       if (!mots.every((m) => f.cle.includes(m))) continue;
       trouves.push({ f, poids: mots.filter((m) => f.cleNom.includes(m)).length });
     }
-    return trouves.sort((a, b) => b.poids - a.poids || a.f.rang - b.f.rang).slice(0, maximum || 8).map((x) => x.f);
+    return trouves.sort((a, b) => b.poids - a.poids || a.f.rang - b.f.rang || premier(a.f) - premier(b.f)).slice(0, maximum || 8).map((x) => x.f);
   }
 
-  global.AtlasOutils = { echapper, titre, telephone, finess, date, nombre, note, periode, forme, ecart, simple, km, departementsVisibles, chercher, ecarter };
+  // ---- Recherche dans toute la France, par morceaux ----
+
+  // Mots trop courants pour désigner un morceau de l'index : « pharmacie du port » se cherche à « po ».
+  const COURANTS = new Set(('saint sainte saints saintes st ste de du des la le les et en sur aux au pour par sous lez les pharmacie pharmacies ehpad residence residences centre centres hospitalier hopital clinique maison '
+    + 'sa sas sarl selarl selas snc scp antenne secteur site unite pole adultes adulte enfants enfant handicapes personnes agees equipe social'
+    + ' service services foyer laboratoire labo laboratoires sante medical medicale soins aide domicile accueil social sociale autonomie association cabinet grande nouvelle mas ime esat sessad ssiad savs samsah sad saad spasad ctre cmp').split(' '));
+
+  /** Les mots d'un texte, sans accents ni ponctuation. */
+  function mots(s) {
+    return simple(s).replace(/œ/g, 'oe').split(/[^a-z0-9]+/).filter(Boolean);
+  }
+
+  /** Les morceaux d'index, de deux lettres, où ranger ou chercher un texte. */
+  function morceaux(s) {
+    const tous = mots(s).filter((m) => m.length >= 2); const rares = tous.filter((m) => !COURANTS.has(m));
+    return [...new Set((rares.length ? rares : tous).map((m) => m.slice(0, 2)))];
+  }
+
+  /** Communes [nom, codes postaux, latitude, longitude, département] qui répondent à une saisie, les plus peuplées d'abord. */
+  function chercherCommunes(communes, saisie, maximum) {
+    const demandes = mots(saisie).map((m) => (m === 'st' ? 'saint' : m === 'ste' ? 'sainte' : m)); if (!demandes.length) return [];
+    const entier = demandes.join(' '); const trouvees = [];
+    communes.forEach((c, i) => {
+      const noms = mots(c[0]); const codes = c[1].split(' ');
+      if (!demandes.every((d) => (/^\d/.test(d) ? codes.some((x) => x.startsWith(d)) : noms.some((n) => n.startsWith(d))) || noms.some((n) => n.startsWith(d)))) return;
+      const nom = noms.join(' '); trouvees.push({ c, i, poids: nom === entier ? 0 : nom.startsWith(entier) ? 1 : 2 });
+    });
+    return trouvees.sort((a, b) => a.poids - b.poids || a.i - b.i).slice(0, maximum || 8).map((x) => x.c);
+  }
+
+  // ---- Autour d'un point ----
+
+  /** Distance en kilomètres d'un point à une emprise [sud, ouest, nord, est] ; zéro s'il est dedans. */
+  function kmEmprise(latitude, longitude, b) {
+    return km(latitude, longitude, Math.min(b[2], Math.max(b[0], latitude)), Math.min(b[3], Math.max(b[1], longitude)));
+  }
+
+  const PORTEE = 150; // au-delà, un établissement n'est plus « près de chez soi »
+
+  /**
+   * Les établissements les plus proches d'un point qui répondent à un besoin. Les départements se chargent de proche en
+   * proche, jusqu'à être sûr qu'aucun de ceux qui restent ne peut en contenir un plus près.
+   * @param {object} o departements, charger(code), point, besoin, nombre ; rayon : tous ceux de ce rayon, au lieu d'un nombre
+   * @returns {Promise<{ e: object, km: number }[]>}
+   */
+  async function autour({ departements, charger, point, besoin, nombre, rayon }) {
+    const portee = rayon || PORTEE; const trouves = [];
+    const ordre = departements.filter((d) => d.boite).map((d) => ({ code: d.code, km: kmEmprise(point.latitude, point.longitude, d.boite) })).filter((d) => d.km <= portee).sort((a, b) => a.km - b.km);
+    while (ordre.length) {
+      if (!rayon && trouves.filter((x) => x.km <= ordre[0].km).length >= nombre) break;
+      const lot = ordre.splice(0, Math.max(2, ordre.filter((d) => d.km === 0).length));
+      for (const { etablissements } of await Promise.all(lot.map((d) => charger(d.code)))) {
+        for (const e of etablissements) {
+          if (e.latitude === null || !e.besoins.includes(besoin)) continue;
+          const k = km(point.latitude, point.longitude, e.latitude, e.longitude); if (k <= portee) trouves.push({ e, km: k });
+        }
+      }
+    }
+    trouves.sort((a, b) => a.km - b.km);
+    return rayon ? trouves : trouves.slice(0, nombre);
+  }
+
+  function distance(k) {
+    return k < 1 ? 'moins de 1 km' : k < 10 ? k.toFixed(1).replace('.', ',') + ' km' : Math.round(k) + ' km';
+  }
+
+  function euros(n) {
+    return n == null ? '' : n.toFixed(2).replace('.', ',') + ' €';
+  }
+
+  /** L'adresse qui ouvre l'itinéraire dans l'application de cartes de l'appareil, ou sur OpenStreetMap. */
+  function itineraire(latitude, longitude, appareil) {
+    const lieu = latitude + ',' + longitude;
+    if (/Android/i.test(appareil || '')) return 'geo:' + lieu + '?q=' + lieu;
+    if (/iPhone|iPad|iPod|Macintosh/i.test(appareil || '')) return 'https://maps.apple.com/?daddr=' + lieu;
+    return 'https://www.openstreetmap.org/directions?to=' + encodeURIComponent(lieu);
+  }
+
+  /** Un établissement tel que la page le manipule, à partir d'une ligne du fichier de son département. */
+  function depuisLigne(c, l, code) {
+    return { finess: l[c.finess], nom: l[c.nom], famille: l[c.famille], categorie: l[c.categorieLibelle], secteur: l[c.secteur], adresse: l[c.adresse], codePostal: l[c.codePostal], commune: l[c.commune],
+      latitude: l[c.latitude], longitude: l[c.longitude], telephone: l[c.telephone], ej: l[c.ej], ejStatut: l[c.ejStatut], ght: l[c.ght], ghtRole: l[c.ghtRole],
+      soins: l[c.soins] ? l[c.soins].split(' ') : [], besoins: l[c.besoins] ? l[c.besoins].split(' ') : [], prix: l[c.prix] || null, prixAide: l[c.prixAide] === 1, detail: l[c.detail] > 0, page: l[c.detail] === 2, departement: code };
+  }
+
+  global.AtlasOutils = { echapper, titre, commune, telephone, finess, date, nombre, note, periode, forme, ecart, simple, km, departementsVisibles, chercher, ecarter, mots, morceaux, chercherCommunes, kmEmprise, autour, PORTEE, distance, euros, itineraire, depuisLigne };
 })(typeof window !== 'undefined' ? window : globalThis);

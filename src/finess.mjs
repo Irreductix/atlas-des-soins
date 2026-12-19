@@ -150,9 +150,9 @@ export function etablissementDeLigne(l, soins) {
 }
 
 // Colonnes du fichier d'un département, dans l'ordre des tableaux écrits.
-export const COLONNES_POINT = ['finess', 'nom', 'famille', 'categorieLibelle', 'secteur', 'adresse', 'codePostal', 'commune', 'latitude', 'longitude', 'telephone', 'ej', 'ejStatut', 'ght', 'ghtRole', 'soins', 'detail'];
+export const COLONNES_POINT = ['finess', 'nom', 'famille', 'categorieLibelle', 'secteur', 'adresse', 'codePostal', 'commune', 'latitude', 'longitude', 'telephone', 'ej', 'ejStatut', 'ght', 'ghtRole', 'soins', 'besoins', 'prix', 'prixAide', 'detail'];
 
-/** Tableau compact d'un établissement pour le fichier de son département. */
+/** Tableau compact d'un établissement pour le fichier de son département. detail : 0 sans fiche, 1 avec, 2 avec une page en plus. */
 export function pointDe(e, detail) {
-  return COLONNES_POINT.map((c) => (c === 'detail' ? (detail ? 1 : 0) : c === 'soins' ? e.soins.join(' ') : c === 'latitude' || c === 'longitude' ? (e[c] === null ? null : Math.round(e[c] * 1e5) / 1e5) : e[c] ?? ''));
+  return COLONNES_POINT.map((c) => (c === 'detail' ? Number(detail) : c === 'soins' || c === 'besoins' ? (e[c] ?? []).join(' ') : c === 'latitude' || c === 'longitude' ? (e[c] === null ? null : Math.round(e[c] * 1e5) / 1e5) : e[c] ?? ''));
 }

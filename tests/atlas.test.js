@@ -109,7 +109,7 @@ test('la construction écrit la France, un fichier par département, les fiches 
   writeFileSync(join(entree, 'structures-resume.json'), JSON.stringify({ generatedAt: '2026-11-01T03:04:54Z' }));
   const france = await construire({ finess: entree, has: valeurs(entree), sortie });
 
-  assert.deepEqual([france.etablissements, france.fiches, france.sansPosition, france.instantane, france.qualite], [4, 1, 1, '2026-11-01', true]);
+  assert.deepEqual([france.etablissements, france.fiches, france.sansPosition, france.instantane, france.qualite], [4, 2, 1, '2026-11-01', true]);
   assert.deepEqual(france.departements.map((d) => [d.code, d.nom, d.n, d.territoire]), [['44', 'Loire-Atlantique', 3, 0], ['974', 'La Réunion', 1, 1]]);
   const loire = france.departements[0];
   assert.deepEqual(loire.familles.map((n, i) => (n ? FAMILLES[i].cle + n : '')).filter(Boolean), ['hopital2', 'pharmacie1']);
@@ -122,13 +122,14 @@ test('la construction écrit la France, un fichier par département, les fiches 
   assert.deepEqual(departement.lignes.find((l) => l[c.finess] === '440012345')[c.detail], 0, 'une pharmacie sans autorisation n\'a pas de fiche détaillée');
   assert.equal(departement.lignes.some((l) => l[c.finess] === '440099999'), false, 'un établissement fermé n\'est pas dans l\'atlas');
 
-  assert.deepEqual(readdirSync(join(sortie, 'fiches', '44')), ['440000271.json']);
+  assert.deepEqual(readdirSync(join(sortie, 'fiches', '44')), ['440000271.json', '440044428.json'], 'l\'annexe n\'a que le logo de son entité, mais a sa fiche');
   assert.equal(existsSync(join(sortie, 'fiches', '974')), false);
   const fiche = JSON.parse(readFileSync(join(sortie, 'fiches', '44', '440000271.json'), 'utf8'));
   assert.deepEqual([fiche.siret, fiche.ouverture, fiche.ejFiness, fiche.maj], ['26440013600012', '1967-01-01', '440000289', '2026-10-02']);
   assert.deepEqual(fiche.autorisations.map((g) => g.activite), ['Chirurgie', "Médecine d'urgence", 'Lactarium']);
   assert.deepEqual(fiche.rattaches, [{ finess: '440044428', nom: 'AMP BIO CHU NANTES', commune: 'NANTES CEDEX 1', departement: '44' }]);
   assert.equal(fiche.qualite.certification.decision, 'Certifié');
+  assert.deepEqual([fiche.logo.source, fiche.logo.ej], ['https://www.chu-nantes.fr/', undefined]);
 
   const recherche = JSON.parse(readFileSync(join(sortie, 'recherche.json'), 'utf8'));
   assert.deepEqual(recherche.map((l) => l[0]), ['440000271'], 'la recherche nationale porte sur les établissements de soins placés sur la carte');
@@ -191,13 +192,15 @@ test('les plaques qui se recouvrent s\'écartent, les autres ne bougent pas', ()
   assert.deepEqual(places[4], { x: 400, y: 100 });
 });
 
-test('un logo se rattache par entité juridique ou par enseigne, et chacun a son image, sa licence et sa source', () => {
+test('un logo se rattache par entité juridique ou par enseigne, et chacun a son image et sa source', () => {
   assert.equal(logoDe({ ejFiness: '290000017', nom: 'HOPITAL MORVAN' }).fichier, 'chu-brest.jpg');
   assert.equal(logoDe({ ejFiness: '', nom: 'KORIAN LE MAS BLANC' }).nom, 'Korian');
   assert.equal(logoDe({ ejFiness: '000000000', nom: 'CH DE NULLE PART' }), null);
   for (const l of LOGOS) {
     assert.ok(existsSync(new URL('../site/logos/' + l.fichier, import.meta.url)), l.fichier + ' manque');
-    assert.ok(l.auteur && l.licence && l.source.startsWith('https://commons.wikimedia.org/wiki/File:'), l.nom + ' sans crédit');
+    const libre = l.source.startsWith('https://commons.wikimedia.org/wiki/File:');
+    assert.ok(libre ? l.auteur && l.licence : /^https?:\/\/[^/]+\/$/.test(l.source), l.nom + ' sans crédit');
+    assert.ok(!l.fond || /^#[0-9a-f]{6}$/.test(l.fond), l.nom + ' : fond illisible');
   }
   assert.deepEqual(readdirSync(new URL('../site/logos/', import.meta.url)).sort(), LOGOS.map((l) => l.fichier).sort());
   const entites = LOGOS.flatMap((l) => l.ej); assert.equal(new Set(entites).size, entites.length, 'une entité porte deux logos');

@@ -6,7 +6,7 @@
   const { echapper, titre } = O;
   const $ = (id) => document.getElementById(id);
   // Une teinte franche par famille, choisies pour se distinguer entre elles sur le fond sombre : or, ivoire, violet, bleu, turquoise, vert, orange, rose, puis deux gris pour le reste.
-  const COULEURS = ['#eda809', '#faf2e6', '#a98bff', '#4da3ff', '#3fd0d4', '#35c46a', '#ff9455', '#f06fb0', '#8f9bb3', '#5c6475'];
+  const COULEURS = ['#f2ae12', '#f5f0e1', '#a98bff', '#4da3ff', '#3fd0d4', '#35c46a', '#ff9455', '#f06fb0', '#9aa0ab', '#63666e'];
   const RAYONS = [8.5, 6.5, 5, 4.5, 4, 3.5, 4, 4, 3.5, 3.5];
   const ZOOM_POINTS = 9; // en dessous, une bulle par département
   const AUJOURDHUI = new Date().toISOString().slice(0, 10);
@@ -33,16 +33,29 @@
 
   function bulles() {
     coucheBulles.clearLayers();
+    const zoom = carte.getZoom(); const plaques = [];
     for (const d of france.departements) {
       if (!d.centre) continue;
       const n = d.familles.reduce((s, x, i) => s + (actives.has(i) ? x : 0), 0);
       if (!n) continue;
-      const taille = Math.round(20 + 7 * Math.log10(n + 1));
-      const marque = L.marker(d.centre, { icon: L.divIcon({ className: '', iconSize: [taille, taille], html: '<div class="bulle" style="width:' + taille + 'px;height:' + taille + 'px">' + (n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + 'k' : n) + '</div>' }), keyboard: false });
+      const texte = n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + 'k' : String(n);
+      const h = Math.round(16 + 3.5 * Math.log10(n + 1)); const l = Math.max(h, Math.round(texte.length * 7.4 + 11));
+      const { x, y } = carte.project(d.centre, zoom);
+      plaques.push({ d, n, texte, x, y, l, h });
+    }
+    // Autour de Paris, les plaques se recouvriraient : elles s'écartent, et un fil ramène à leur département.
+    // De très loin, la France est trop petite pour les écarter toutes sans la déformer.
+    (zoom >= 5 ? O.ecarter(plaques, 3) : plaques).forEach((place, i) => {
+      const { d, n, texte, x, y, l, h } = plaques[i]; const ou = carte.unproject([place.x, place.y], zoom);
+      if (Math.abs(place.x - x) > l / 2 + 2 || Math.abs(place.y - y) > h / 2 + 2) {
+        L.polyline([d.centre, ou], { color: '#f5f0e1', weight: 1.2, opacity: 0.75, interactive: false }).addTo(coucheBulles);
+        L.circleMarker(d.centre, { radius: 2.5, stroke: false, fillColor: '#f5f0e1', fillOpacity: 1, interactive: false }).addTo(coucheBulles);
+      }
+      const marque = L.marker(ou, { icon: L.divIcon({ className: '', iconSize: [l, h], html: '<div class="bulle" style="width:' + l + 'px;height:' + h + 'px">' + texte + '</div>' }), keyboard: false, riseOnHover: true });
       marque.bindTooltip(echapper(d.nom) + ' : ' + O.nombre(n) + ' établissements', { direction: 'top' });
       marque.on('click', () => voirDepartement(d));
       marque.addTo(coucheBulles);
-    }
+    });
   }
 
   function voirDepartement(d) {
@@ -64,7 +77,7 @@
       // Les familles les plus courantes d'abord : les hôpitaux restent dessinés au-dessus.
       for (const e of d.etablissements.slice().reverse()) {
         if (e.latitude === null) continue;
-        e.point = L.circleMarker([e.latitude, e.longitude], { radius: RAYONS[e.famille], color: '#10131a', weight: 1.3, fillColor: COULEURS[e.famille], fillOpacity: 1 });
+        e.point = L.circleMarker([e.latitude, e.longitude], { radius: RAYONS[e.famille], color: '#0c0d0f', weight: 1.3, fillColor: COULEURS[e.famille], fillOpacity: 1 });
         e.point.bindTooltip(echapper(titre(e.nom)), { direction: 'top', offset: [0, -RAYONS[e.famille]] });
         e.point.on('click', () => ouvrir(e));
       }
@@ -128,14 +141,14 @@
     }
     if (q.certification) {
       const c = q.certification;
-      h += '<section><h2>Certification</h2><p class="chapeau">Tous les quatre ans, la Haute Autorité de santé évalue chaque établissement sur place et rend une décision.</p><div class="verdict"><span class="sceau">' + echapper(c.decision) + '</span>' + (c.date ? '<small>Décision du ' + O.date(c.date) + '</small>' : '') + '</div>'
+      h += '<section><h2>Certification</h2><p class="chapeau">Tous les quatre ans, la Haute Autorité de santé évalue chaque établissement sur place et rend une décision.' + (c.referentiel ? ' Celle-ci suit la version ' + echapper(c.referentiel) + ' de ses exigences.' : '') + '</p><div class="verdict"><span class="sceau">' + echapper(c.decision) + '</span>' + (c.date ? '<small>Décision du ' + O.date(c.date) + '</small>' : '') + '</div>'
         + c.chapitres.map((x) => bloc(x[0], x[1], { petite: true })).join('') + '</section>';
     }
     if (q.satisfaction) {
       h += '<section><h2>Satisfaction des patients</h2><p class="chapeau">Notes données par les patients eux-mêmes après leur séjour, dans l\'enquête nationale e-Satis.</p>'
         + q.satisfaction.map((s) => bloc(s.nom, s.note, { france: s.france, region: s.region, precision: (s.reponses ? O.nombre(s.reponses) + ' réponses' : '') + (s.recommandent != null ? ' · ' + O.note(s.recommandent) + ' % recommandent certainement l\'établissement' : '') + (s.annee ? ' · ' + s.annee : '') })
           + (s.detail.length ? '<details class="groupe"><summary>Le détail <small>' + s.detail.length + ' notes</small></summary>' + s.detail.map((d) => bloc(d[0], d[1], { petite: true })).join('') + '</details>' : '')).join('')
-        + '<p class="legende-jauge">Le trait blanc sur la barre marque la moyenne nationale des établissements de même catégorie.</p></section>';
+        + '<p class="legende-jauge">Le trait noir sur la barre marque la moyenne nationale des établissements de même catégorie.</p></section>';
     }
     if (q.indicateurs) {
       h += '<section><h2>Indicateurs de qualité des soins</h2><p class="chapeau">Mesurés par la Haute Autorité de santé dans les dossiers des patients. Plus le résultat est élevé, mieux la pratique est appliquée.</p>'
@@ -145,8 +158,8 @@
   }
 
   async function ouvrir(e, sansHistorique) {
-    if (choisi && choisi.point) choisi.point.setStyle({ color: '#10131a', weight: 1.3, radius: RAYONS[choisi.famille] });
-    choisi = e; if (e.point) { e.point.setStyle({ color: '#faf2e6', weight: 3, radius: RAYONS[e.famille] + 3 }); e.point.bringToFront(); }
+    if (choisi && choisi.point) choisi.point.setStyle({ color: '#0c0d0f', weight: 1.3, radius: RAYONS[choisi.famille] });
+    choisi = e; if (e.point) { e.point.setStyle({ color: '#f5f0e1', weight: 3, radius: RAYONS[e.famille] + 3 }); e.point.bringToFront(); }
     let detail = null;
     if (e.detail) { try { detail = await lire('donnees/fiches/' + e.departement + '/' + e.finess + '.json'); } catch (erreur) { detail = null; } }
     if (choisi !== e) return;
@@ -193,7 +206,7 @@
 
   function fermer() {
     $('voile').classList.remove('ouvert');
-    if (choisi && choisi.point) choisi.point.setStyle({ color: '#10131a', weight: 1.3, radius: RAYONS[choisi.famille] });
+    if (choisi && choisi.point) choisi.point.setStyle({ color: '#0c0d0f', weight: 1.3, radius: RAYONS[choisi.famille] });
     choisi = null; history.replaceState(null, '', location.pathname + location.search);
     document.title = 'L\'atlas des soins';
   }
@@ -293,6 +306,6 @@
     $('territoires').innerHTML = '<button type="button" data-territoire="">Hexagone</button>' + france.departements.filter((d) => d.territoire && d.boite && d.n > 5).map((d) => '<button type="button" data-territoire="' + d.code + '">' + echapper(d.nom) + '</button>').join('');
     $('territoires').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (!b.dataset.territoire) carte.setView([46.6, 2.4], 6); else voirDepartement(france.departements.find((d) => d.code === b.dataset.territoire)); });
     $('replier').addEventListener('click', () => $('legende').classList.toggle('repliee'));
-    bulles(); carte.on('moveend', rafraichir); rafraichir(); route();
+    bulles(); carte.on('zoomend', () => { if (carte.getZoom() < ZOOM_POINTS) bulles(); }); carte.on('moveend', rafraichir); rafraichir(); route();
   }).catch(() => { $('resume').textContent = 'Les données de l\'atlas n\'ont pas pu être chargées.'; });
 })();

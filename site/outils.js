@@ -55,6 +55,32 @@
       .replace('Hospitalisation à temps partiel de jour ou de nuit', 'hospitalisation de jour ou de nuit').replace('Hospitalisation ambulatoire', 'ambulatoire').replace('Chirurgie ambulatoire', 'ambulatoire').replace(/^Hospitalisation/, 'hospitalisation');
   }
 
+  /**
+   * Écarte des plaques qui se recouvrent, dans la direction où se trouvent leurs départements, chacune restant
+   * au plus près de sa place. x et y : centre ; l et h : taille.
+   * @returns {{ x: number, y: number }[]} les nouveaux centres, dans le même ordre
+   */
+  function ecarter(plaques, marge) {
+    const p = plaques.map((b) => ({ x: b.x, y: b.y }));
+    const TOURS = 600; const RAPPEL = 300; // le rappel vers la place d'origine s'arrête à mi-chemin, pour finir sans recouvrement
+    for (let tour = 0; tour < TOURS; tour++) {
+      let bouge = false;
+      if (tour < RAPPEL) p.forEach((c, i) => { c.x += (plaques[i].x - c.x) * 0.04; c.y += (plaques[i].y - c.y) * 0.04; });
+      for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) {
+        const dx = p[j].x - p[i].x; const dy = p[j].y - p[i].y;
+        const enX = (plaques[i].l + plaques[j].l) / 2 + marge - Math.abs(dx); const enY = (plaques[i].h + plaques[j].h) / 2 + marge - Math.abs(dy);
+        if (enX <= 0.01 || enY <= 0.01) continue;
+        bouge = true;
+        let ux = dx + plaques[j].x - plaques[i].x; let uy = dy + plaques[j].y - plaques[i].y;
+        const longueur = Math.hypot(ux, uy); if (longueur < 0.01) { ux = 1; uy = 0; } else { ux /= longueur; uy /= longueur; }
+        const pas = Math.min(ux * dx >= 0 && ux ? enX / Math.abs(ux) : Infinity, uy * dy >= 0 && uy ? enY / Math.abs(uy) : Infinity, 12) / 2;
+        p[i].x -= ux * pas; p[i].y -= uy * pas; p[j].x += ux * pas; p[j].y += uy * pas;
+      }
+      if (!bouge && tour >= RAPPEL) break;
+    }
+    return p;
+  }
+
   /** Écart d'une note à la moyenne nationale, en clair. */
   function ecart(valeur, france) {
     if (valeur == null || france == null) return null;
@@ -95,5 +121,5 @@
     return trouves.sort((a, b) => b.poids - a.poids || a.f.rang - b.f.rang).slice(0, maximum || 8).map((x) => x.f);
   }
 
-  global.AtlasOutils = { echapper, titre, telephone, finess, date, nombre, note, periode, forme, ecart, simple, km, departementsVisibles, chercher };
+  global.AtlasOutils = { echapper, titre, telephone, finess, date, nombre, note, periode, forme, ecart, simple, km, departementsVisibles, chercher, ecarter };
 })(typeof window !== 'undefined' ? window : globalThis);

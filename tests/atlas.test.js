@@ -178,3 +178,14 @@ test('la certification affichée est la décision la plus récente, quel que soi
   const revue = [['certification_ref_2021_decision', v('2024', '2')], ['certification_ref_2021_date_decision', v('2024', '2024-02-01')], ['certification_ref_2021_score_chapitre_1', v('2022', '80.5')]];
   assert.deepEqual(qualiteDe(new Map(revue)).certification.chapitres, [], 'les notes d\'une visite précédente ne vont pas avec la nouvelle décision');
 });
+
+test('les plaques qui se recouvrent s\'écartent, les autres ne bougent pas', () => {
+  const { ecarter } = globalThis.AtlasOutils;
+  const plaques = [{ x: 100, y: 100, l: 40, h: 26 }, { x: 100, y: 100, l: 40, h: 26 }, { x: 110, y: 104, l: 40, h: 26 }, { x: 95, y: 92, l: 34, h: 24 }, { x: 400, y: 100, l: 40, h: 26 }];
+  const places = ecarter(plaques, 3);
+  for (let i = 0; i < places.length; i++) for (let j = i + 1; j < places.length; j++) {
+    const separees = Math.abs(places[i].x - places[j].x) >= (plaques[i].l + plaques[j].l) / 2 || Math.abs(places[i].y - places[j].y) >= (plaques[i].h + plaques[j].h) / 2;
+    assert.ok(separees, `les plaques ${i} et ${j} se recouvrent`);
+  }
+  assert.deepEqual(places[4], { x: 400, y: 100 });
+});

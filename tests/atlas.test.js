@@ -93,7 +93,7 @@ test('la base de la HAS donne, par établissement, la dernière valeur de chaque
   assert.ok(VARIABLES.has('mco_lit_mco') && !VARIABLES.has('variable_inutile'));
 
   const q = qualiteDe(lues.get('440000271'));
-  assert.deepEqual(q.certification, { decision: 'Certifié', date: '2023-11-08', chapitres: [['Le patient', 97.388]] });
+  assert.deepEqual(q.certification, { decision: 'Certifié', date: '2023-11-08', referentiel: '2021', chapitres: [['Le patient', 97.388]] });
   assert.deepEqual(q.satisfaction, [{ nom: 'Hospitalisation de plus de 48 heures', annee: '2025', note: 74.56, region: null, france: 73.82, reponses: 2048, recommandent: null, detail: [['Repas', 58.43]] }]);
   assert.deepEqual(q.indicateurs.map((i) => [i.nom, i.resultat, i.france]), [['Évaluation et prise en charge de la douleur', 98, 88.6]]);
   assert.deepEqual(q.activite, { annee: '2024', lignes: [['Ensemble', 618, null, 37607, null]], journees: null, maternite: { type: '2', accouchements: 2953, cesariennes: 623, ivg: null } }, 'une ligne à zéro partout n\'est pas affichée');
@@ -167,4 +167,14 @@ test('les outils de la page : noms, dates, périodes, écarts, recherche, dépar
   assert.deepEqual(O.departementsVisibles(departements, [49, 6, 49.2, 6.4]).map((d) => d.code), ['57']);
   assert.deepEqual(O.departementsVisibles(departements, [-22, 55, -20, 56]).map((d) => d.code), ['974']);
   assert.deepEqual(O.departementsVisibles(departements, [0, 0, 1, 1]), []);
+});
+
+test('la certification affichée est la décision la plus récente, quel que soit le référentiel', () => {
+  const v = (annee, valeur) => ({ annee, valeur });
+  const ancienne = [['certification_ref_2021_decision', v('2022', '3')], ['certification_ref_2021_date_decision', v('2022', '2022-03-31')], ['certification_ref_2021_score_chapitre_1', v('2022', '80.5')]];
+  const nouvelle = [['certification_ref_2025_decision', v('2026', '1')], ['certification_ref_2025_date_decision', v('2026', '2026-05-20')], ['certification_ref_2025_score_chapitre_1', v('2026', '95.1')]];
+  assert.deepEqual(qualiteDe(new Map([...ancienne, ...nouvelle])).certification, { decision: 'Certifié avec mention', date: '2026-05-20', referentiel: '2025', chapitres: [['Le patient', 95.1]] });
+  assert.equal(qualiteDe(new Map(ancienne)).certification.decision, 'Certifié sous conditions');
+  const revue = [['certification_ref_2021_decision', v('2024', '2')], ['certification_ref_2021_date_decision', v('2024', '2024-02-01')], ['certification_ref_2021_score_chapitre_1', v('2022', '80.5')]];
+  assert.deepEqual(qualiteDe(new Map(revue)).certification.chapitres, [], 'les notes d\'une visite précédente ne vont pas avec la nouvelle décision');
 });

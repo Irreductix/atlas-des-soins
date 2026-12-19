@@ -33,7 +33,10 @@ const INDICATEURS = [
 const ACTIVITE = [['Médecine', 'med'], ['Chirurgie', 'chi'], ['Obstétrique', 'obs'], ['Ensemble', 'mco']];
 const CHAMPS_ACTIVITE = ['mco_lit_', 'mco_pla_', 'mco_sejhc_', 'mco_sej0_'];
 
-const CERTIFICATION = ['certification_ref_2021_decision', 'certification_ref_2021_date_decision', 'certification_ref_2021_score_chapitre_1', 'certification_ref_2021_score_chapitre_2', 'certification_ref_2021_score_chapitre_3'];
+// La HAS publie chaque version de son référentiel de certification sous ses propres variables : en ajouter une ici suffit.
+const REFERENTIELS = ['2021', '2025'];
+const CHAPITRES = ['Le patient', 'Les équipes de soins', "L'établissement"];
+const CERTIFICATION = REFERENTIELS.flatMap((r) => ['decision', 'date_decision', ...CHAPITRES.map((_, i) => 'score_chapitre_' + (i + 1))].map((v) => `certification_ref_${r}_${v}`));
 const MATERNITE = ['perinat_autor', 'perinat_sejacc', 'perinat_sejces', 'perinat_ivg', 'mco_jou_mco'];
 
 /** Toutes les variables de la base dont l'atlas a besoin. */
@@ -65,6 +68,17 @@ export async function lireValeurs(chemin, variables = VARIABLES) {
   return parFiness;
 }
 
+/** La décision la plus récente, quel que soit le référentiel, avec les notes de chapitre de cette même décision. */
+function derniereCertification(texte, nombre, annee) {
+  const decisions = REFERENTIELS.map((referentiel) => {
+    const cle = (v) => `certification_ref_${referentiel}_${v}`;
+    const decision = DECISIONS[texte(cle('decision'))];
+    return decision && { decision, date: (texte(cle('date_decision')) || '').slice(0, 10), referentiel,
+      chapitres: CHAPITRES.map((nom, i) => [nom, cle('score_chapitre_' + (i + 1))]).filter(([, k]) => annee(k) === annee(cle('decision')) && nombre(k) !== null).map(([nom, k]) => [nom, nombre(k)]) };
+  }).filter(Boolean);
+  return decisions.sort((a, b) => b.date.localeCompare(a.date) || b.referentiel.localeCompare(a.referentiel))[0] ?? null;
+}
+
 /** Met en forme les valeurs d'un établissement pour sa fiche. Ne rend que les rubriques qui ont des données. */
 export function qualiteDe(valeurs) {
   if (!valeurs) return null;
@@ -73,11 +87,8 @@ export function qualiteDe(valeurs) {
   const annee = (k) => valeurs.get(k)?.annee ?? null;
   const q = {};
 
-  const decision = DECISIONS[texte('certification_ref_2021_decision')];
-  if (decision) {
-    q.certification = { decision, date: (texte('certification_ref_2021_date_decision') || '').slice(0, 10),
-      chapitres: [['Le patient', nombre('certification_ref_2021_score_chapitre_1')], ['Les équipes de soins', nombre('certification_ref_2021_score_chapitre_2')], ["L'établissement", nombre('certification_ref_2021_score_chapitre_3')]].filter((c) => c[1] !== null) };
-  }
+  const certification = derniereCertification(texte, nombre, annee);
+  if (certification) q.certification = certification;
 
   const satisfaction = SATISFACTION.filter((s) => nombre(s.note) !== null).map((s) => ({ nom: s.nom, annee: annee(s.note), note: nombre(s.note), region: nombre(s.region), france: nombre(s.france), reponses: nombre(s.reponses), recommandent: nombre(s.recommandent),
     detail: s.detail.map(([nom, k]) => [nom, nombre(k)]).filter((d) => d[1] !== null) }));

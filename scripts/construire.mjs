@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { FAMILLES } from '../src/familles.mjs';
 import { COLONNES_POINT, SOINS, etablissementDeLigne, lireActivites, lireCsv, pointDe, regrouperAutorisations } from '../src/finess.mjs';
 import { lireValeurs, qualiteDe } from '../src/has.mjs';
+import { logoDe } from '../src/logos.mjs';
 
 // Territoires proposés en raccourci sur la carte : hors de l'Hexagone, on ne les trouve pas en déplaçant la vue.
 const TERRITOIRES = { 971: 'Guadeloupe', 972: 'Martinique', 973: 'Guyane', 974: 'La Réunion', 975: 'Saint-Pierre-et-Miquelon', 976: 'Mayotte', 977: 'Saint-Barthélemy', 978: 'Saint-Martin', 986: 'Wallis-et-Futuna' };
@@ -44,8 +45,8 @@ export async function construire({ finess, has, sortie, journal = () => {} }) {
     const dossier = join(sortie, 'fiches', code); let dossierCree = false;
     const points = [];
     for (const e of etablissements) {
-      const fiche = ficheDe(e, autorisations.get(e.finess), rattaches.get(e.finess), qualiteDe(qualite.get(e.finess)));
-      const detail = Boolean(fiche.autorisations || fiche.rattaches || fiche.qualite);
+      const fiche = ficheDe(e, autorisations.get(e.finess), rattaches.get(e.finess), qualiteDe(qualite.get(e.finess)), logoDe(e));
+      const detail = Boolean(fiche.autorisations || fiche.rattaches || fiche.qualite || fiche.logo);
       if (detail) {
         if (!dossierCree) { mkdirSync(dossier, { recursive: true }); dossierCree = true; }
         writeFileSync(join(dossier, `${e.finess}.json`), JSON.stringify(fiche));
@@ -83,11 +84,12 @@ export async function construire({ finess, has, sortie, journal = () => {} }) {
 }
 
 /** Ce que la fiche d'un établissement ajoute à la ligne de son département. */
-export function ficheDe(e, autorisations, rattaches, qualite) {
+export function ficheDe(e, autorisations, rattaches, qualite, logo) {
   const fiche = { finess: e.finess, siret: e.siret || '', ouverture: e.ouverture || '', premiereAutorisation: e.premiereAutorisation || '', ejFiness: e.ejFiness || '', maj: e.maj || '', positionCalculee: e.positionCalculee ? 1 : 0 };
   if (autorisations?.length) fiche.autorisations = regrouperAutorisations(autorisations);
   if (rattaches?.length) fiche.rattaches = rattaches.map((r) => ({ finess: r.finess, nom: r.nom, commune: r.commune, departement: r.departement })).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   if (qualite) fiche.qualite = qualite;
+  if (logo) fiche.logo = logo;
   return fiche;
 }
 

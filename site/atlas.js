@@ -192,12 +192,13 @@
     }
     const droite = detail && detail.qualite ? qualite(detail.qualite) : '';
 
+    const logo = detail && detail.logo;
     const fiche = $('fiche');
     fiche.className = 'fiche';
-    fiche.innerHTML = '<button class="fermer" type="button">Fermer</button><div class="entete"><p class="genre">' + echapper(e.categorie || famille) + '</p><h1 id="nom">' + echapper(titre(e.nom)) + '</h1><p class="resume">' + echapper(phrase) + '</p></div>'
+    fiche.innerHTML = '<button class="fermer" type="button">Fermer</button><div class="entete' + (logo ? ' avec-logo' : '') + '">' + (logo ? '<p class="marque"><img src="logos/' + echapper(logo.fichier) + '" alt="Logo : ' + echapper(logo.nom) + '"></p>' : '') + '<p class="genre">' + echapper(e.categorie || famille) + '</p><h1 id="nom">' + echapper(titre(e.nom)) + '</h1><p class="resume">' + echapper(phrase) + '</p></div>'
       + '<div class="corps' + (droite ? '' : ' seule') + '"><div class="col">' + gauche + '</div>' + (droite ? '<div class="col">' + droite + '</div>' : '') + '</div>'
       + '<div class="pied">Sources : répertoire FINESS, Agence du numérique en santé, instantané du ' + O.date(france.instantane) + (detail && detail.maj ? ' (fiche mise à jour par la source le ' + O.date(detail.maj) + ')' : '') + '.'
-      + (droite ? ' Activité, certification, satisfaction et indicateurs : base sur la qualité et la sécurité des soins, Haute Autorité de santé.' : '') + ' Les intitulés sont ceux des sources. <a href="#a-propos">En savoir plus</a></div>';
+      + (droite ? ' Activité, certification, satisfaction et indicateurs : base sur la qualité et la sécurité des soins, Haute Autorité de santé.' : '') + (logo ? ' Logo : ' + echapper(logo.auteur) + ', ' + echapper(logo.licence) + ', <a href="' + echapper(logo.source) + '">Wikimedia Commons</a>.' : '') + ' Les intitulés sont ceux des sources. <a href="#a-propos">En savoir plus</a></div>';
     $('voile').classList.add('ouvert'); $('voile').scrollTop = 0;
     fiche.querySelector('.fermer').focus();
     if (!sansHistorique) history.replaceState(null, '', '#' + e.departement + '/' + e.finess);
@@ -229,7 +230,8 @@
     fiche.className = 'fiche propos';
     fiche.innerHTML = '<button class="fermer" type="button">Fermer</button><div class="entete"><p class="genre">À propos</p><h1 id="nom">L\'atlas des soins</h1><p class="resume">La carte des établissements de santé, sociaux et médico-sociaux de France, avec une fiche pour chacun. Un outil libre du collectif Irréductix.</p></div><div class="corps">'
       + '<section><h2>D\'où viennent les données</h2><ul><li><b>Les établissements, leurs autorisations et leur position</b> : répertoire FINESS, publié par l\'Agence du numérique en santé sous Licence Ouverte 2.0, converti par <a href="https://github.com/Irreductix/referentiels-sante">referentiels-sante</a>. Instantané du ' + O.date(france.instantane) + '.</li>'
-      + '<li><b>L\'activité, la certification, la satisfaction des patients et les indicateurs de qualité</b> : base sur la qualité et la sécurité des soins de la Haute Autorité de santé, sous Licence Ouverte 2.0.</li><li><b>Le fond de carte</b> : Plan IGN, Institut national de l\'information géographique et forestière.</li></ul></section>'
+      + '<li><b>L\'activité, la certification, la satisfaction des patients et les indicateurs de qualité</b> : base sur la qualité et la sécurité des soins de la Haute Autorité de santé, sous Licence Ouverte 2.0.</li><li><b>Le fond de carte</b> : Plan IGN, Institut national de l\'information géographique et forestière.</li>'
+      + '<li><b>Les logos</b> : Wikimedia Commons, pour les établissements dont le logo y est publié sous licence libre ou dans le domaine public. Ils restent la propriété de leurs établissements et ne servent ici qu\'à les reconnaître ; l\'atlas n\'est ni édité ni approuvé par eux. Pour en corriger ou en faire retirer un, écrivez à <a href="mailto:contact@irreductix.fr">contact@irreductix.fr</a>.</li></ul></section>'
       + '<section><h2>Ce qu\'il faut savoir</h2><ul><li>L\'atlas recopie les sources sans les corriger. Une erreur vue ici vient presque toujours du répertoire : c\'est à l\'établissement ou à son agence régionale de santé de la faire rectifier.</li>'
       + '<li>Une note ne résume pas un établissement. Les indicateurs se lisent avec leur moyenne nationale, et un petit nombre de réponses rend une note de satisfaction fragile.</li>'
       + '<li>Quand le répertoire ne donne pas la latitude et la longitude d\'une adresse mais seulement ses coordonnées planes, la position est calculée ; la fiche le dit.</li>'

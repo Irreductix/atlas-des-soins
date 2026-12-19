@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { FAMILLES, rangFamille } from '../src/familles.mjs';
 import { autorisationDeLigne, decouper, etablissementDeLigne, regrouperAutorisations, soinDeLigne } from '../src/finess.mjs';
 import { VARIABLES, lireValeurs, qualiteDe } from '../src/has.mjs';
+import { LOGOS, logoDe } from '../src/logos.mjs';
 import { construire } from '../scripts/construire.mjs';
 
 vm.runInThisContext(readFileSync(new URL('../site/outils.js', import.meta.url), 'utf8'));
@@ -188,4 +189,16 @@ test('les plaques qui se recouvrent s\'écartent, les autres ne bougent pas', ()
     assert.ok(separees, `les plaques ${i} et ${j} se recouvrent`);
   }
   assert.deepEqual(places[4], { x: 400, y: 100 });
+});
+
+test('un logo se rattache par entité juridique ou par enseigne, et chacun a son image, sa licence et sa source', () => {
+  assert.equal(logoDe({ ejFiness: '290000017', nom: 'HOPITAL MORVAN' }).fichier, 'chu-brest.jpg');
+  assert.equal(logoDe({ ejFiness: '', nom: 'KORIAN LE MAS BLANC' }).nom, 'Korian');
+  assert.equal(logoDe({ ejFiness: '000000000', nom: 'CH DE NULLE PART' }), null);
+  for (const l of LOGOS) {
+    assert.ok(existsSync(new URL('../site/logos/' + l.fichier, import.meta.url)), l.fichier + ' manque');
+    assert.ok(l.auteur && l.licence && l.source.startsWith('https://commons.wikimedia.org/wiki/File:'), l.nom + ' sans crédit');
+  }
+  assert.deepEqual(readdirSync(new URL('../site/logos/', import.meta.url)).sort(), LOGOS.map((l) => l.fichier).sort());
+  const entites = LOGOS.flatMap((l) => l.ej); assert.equal(new Set(entites).size, entites.length, 'une entité porte deux logos');
 });

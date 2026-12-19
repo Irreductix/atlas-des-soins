@@ -126,13 +126,16 @@ function ecrireMorceaux(dossier, index) {
   for (const [m, lignes] of index) writeFileSync(join(dossier, `${m}.json`), JSON.stringify(lignes));
 }
 
+/** Ce territoire porte un nom que ses deux communes n'ont pas : on l'ajoute pour qu'il se trouve. */
+const nomDeCommune = (c) => (c.codeDepartement === '975' ? `${c.nom} (Saint-Pierre-et-Miquelon)` : c.nom);
+
 /** Les communes de geo.api.gouv.fr, des plus peuplées aux moins peuplées, rangées par premières lettres et débuts de code postal. */
 function lireCommunes(fichiers) {
   const index = new Map();
   const communes = fichiers.flatMap((f) => JSON.parse(readFileSync(f, 'utf8'))).filter((c) => c.centre && c.codesPostaux?.length).sort((a, b) => (b.population ?? 0) - (a.population ?? 0));
   for (const c of communes) {
-    const [longitude, latitude] = c.centre.coordinates;
-    ranger(index, `${c.nom} ${[...new Set(c.codesPostaux.map((p) => p.slice(0, 2)))].join(' ')}`, [c.nom, c.codesPostaux.join(' '), latitude, longitude, c.codeDepartement]);
+    const [longitude, latitude] = c.centre.coordinates; const nom = nomDeCommune(c);
+    ranger(index, `${nom} ${[...new Set(c.codesPostaux.map((p) => p.slice(0, 2)))].join(' ')}`, [nom, c.codesPostaux.join(' '), latitude, longitude, c.codeDepartement]);
   }
   return index;
 }

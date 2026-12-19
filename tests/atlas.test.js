@@ -192,7 +192,7 @@ test('la construction écrit la France, un fichier par département, les fiches 
   writeFileSync(join(entree, 'activites.csv'), '﻿' + [ACTIVITES.join(';'), ...LIGNES_ACTIVITES.map((a) => ligne(ACTIVITES, a))].join('\n') + '\n');
   writeFileSync(join(entree, 'structures-resume.json'), JSON.stringify({ generatedAt: '2026-11-01T03:04:54Z' }));
   const communes = join(entree, 'communes.json'); const pages = join(sortie, '..', 'pages'); mkdirSync(pages);
-  writeFileSync(communes, JSON.stringify([{ nom: 'Nantes-en-Ratier', codesPostaux: ['38350'], codeDepartement: '38', centre: { coordinates: [5.8, 44.9] }, population: 400 }, { nom: 'Nantes', codesPostaux: ['44000', '44100'], codeDepartement: '44', centre: { coordinates: [-1.55, 47.21] }, population: 320000 }, { nom: 'Archipel', codesPostaux: [] }]));
+  writeFileSync(communes, JSON.stringify([{ nom: 'Nantes-en-Ratier', codesPostaux: ['38350'], codeDepartement: '38', centre: { coordinates: [5.8, 44.9] }, population: 400 }, { nom: 'Nantes', codesPostaux: ['44000', '44100'], codeDepartement: '44', centre: { coordinates: [-1.55, 47.21] }, population: 320000 }, { nom: 'Saint-Pierre', codesPostaux: ['97500'], codeDepartement: '975', centre: { coordinates: [-56.18, 46.78] }, population: 5400 }, { nom: 'Archipel', codesPostaux: [] }]));
   const france = await construire({ finess: entree, has: valeurs(entree), ehpad: dossierDePrix(), communes: [communes], pages, sortie });
 
   assert.deepEqual([france.etablissements, france.fiches, france.sansPosition, france.instantane, france.qualite], [4, 3, 1, '2026-11-01', true]);
@@ -225,6 +225,7 @@ test('la construction écrit la France, un fichier par département, les fiches 
   assert.deepEqual(JSON.parse(readFileSync(join(sortie, 'index', 'po.json'), 'utf8')), [['440012345', 'PHARMACIE DU PORT', 'NANTES', '44', 5]]);
   assert.equal(france.index.na, 2);
   assert.deepEqual(JSON.parse(readFileSync(join(sortie, 'communes', 'na.json'), 'utf8')).map((x) => x[0]), ['Nantes', 'Nantes-en-Ratier'], 'la plus peuplée d\'abord');
+  assert.equal(O.chercherCommunes(JSON.parse(readFileSync(join(sortie, 'communes', 'pi.json'), 'utf8')), 'saint pierre et miquelon')[0][1], '97500', 'le territoire se trouve par son nom');
   assert.equal(JSON.parse(readFileSync(join(sortie, 'communes', '44.json'), 'utf8'))[0][1], '44000 44100');
 
   assert.deepEqual(readdirSync(join(pages, 'etablissement')), ['440000271.html']);

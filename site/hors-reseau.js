@@ -1,7 +1,7 @@
 // Garde, dans l'application installée, la page et ce qui a été consulté, pour les retrouver sans réseau.
 // Le réseau passe toujours d'abord : la copie ne sert que s'il manque ou tarde. Le fond de carte n'est pas gardé.
 const SOCLE = 'atlas-socle'; const CONSULTE = 'atlas-consulte';
-const FICHIERS = ['./', 'style.css', 'outils.js', 'fiche.js', 'commun.js', 'atlas.js', 'page.js', 'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js', 'favicon.svg', 'irreductix-logo-sombre-transparent.svg', 'atlas.webmanifest', 'hors-reseau.html',
+const FICHIERS = ['./', 'style.css', 'outils.js', 'fiche.js', 'commun.js', 'atlas.js', 'page.js', 'feuille.html', 'feuille.js', 'composer.js', 'logo.js', 'qr.js', 'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js', 'favicon.svg', 'irreductix-logo-sombre-transparent.svg', 'irreductix-logo-clair-transparent.svg', 'atlas.webmanifest', 'hors-reseau.html',
   'polices/outfit.woff2', 'polices/barlow-regular.woff2', 'polices/barlow-medium.woff2', 'polices/barlow-semibold.woff2', 'polices/atkinson-hyperlegible-mono.woff2', 'donnees/france.json'];
 const MAXIMUM = 400; const PATIENCE = 4000; // fichiers gardés ; millisecondes avant de servir la copie
 

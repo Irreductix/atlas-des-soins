@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La feuille de santé de votre commune, à imprimer | L'atlas des soins</title>
+<meta name="description" content="Médecins, pharmacies, infirmiers, urgences, maternité et numéros utiles d'une commune sur une page A4, prête à afficher ou à distribuer. Pour les mairies, les CCAS et les associations.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://atlas-des-soins.irreductix.fr/feuille.html">
+<meta property="og:title" content="La feuille de santé de votre commune, à imprimer">
+<meta property="og:description" content="Médecins, pharmacies, urgences et numéros utiles d'une commune sur une page A4.">
+<meta property="og:url" content="https://atlas-des-soins.irreductix.fr/feuille.html">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://atlas-des-soins.irreductix.fr/partage.jpg">
+<link rel="icon" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="atlas.webmanifest">
+<meta name="theme-color" content="#0c0d0f">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+<header class="nuit">
+  <a class="marque" href="./" aria-label="L'atlas des soins, la carte"><span class="logo-atlas"><svg class="marque-atlas" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><path fill="var(--e)" fill-rule="evenodd" d="M18 6H78V44L48 74L18 44ZM42.6 18L53.4 18L53.4 27.6L63 27.6L63 38.4L53.4 38.4L53.4 48L42.6 48L42.6 38.4L33 38.4L33 27.6L42.6 27.6Z"/><path fill="var(--signal)" d="M12 48L48 84L84 48V62L48 96L12 62Z"/></svg><span class="mot">L'atlas <b>des soins</b></span></span></a>
+  <nav class="liens"><a href="./">La carte</a><a href="departements.html">Par département</a><a href="feuille.html">Feuille à imprimer</a><a href="mouvements.html">Ouvertures et fermetures</a><a href="./#a-propos">À propos</a></nav>
+</header>
+<main class="atelier">
+<div class="reglages">
+  <h1>La feuille de santé de votre commune</h1>
+  <p>Une page à afficher en mairie, à glisser dans le bulletin ou à remettre à un nouvel habitant.</p>
+  <div class="champ"><label for="lieu">Commune</label><input id="lieu" type="text" placeholder="Nom ou code postal" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="lieux"><ul class="propositions" id="lieux" role="listbox" aria-label="Communes" hidden></ul></div>
+  <p id="etat" role="status"></p>
+  <button type="button" class="touche" id="imprimer" disabled>Imprimer, ou enregistrer en PDF</button>
+  <p class="liens"><button type="button" id="copier-lien" disabled>Copier le lien</button><button type="button" id="remettre" hidden>Remettre les lignes retirées</button></p>
+  <fieldset><legend>Rubriques</legend><div id="rubriques"></div></fieldset>
+  <div class="coches"><label class="coche"><input type="checkbox" id="une-page" checked>Tenir sur une page</label>
+  <label class="coche"><input type="checkbox" id="sobre">Économiser l'encre</label></div>
+  <div class="champ"><label for="mot">Un mot à ajouter</label><textarea id="mot" rows="3" maxlength="600" placeholder="Permanence du CCAS, transport à la demande, téléphone de la mairie"></textarea></div>
+  <div class="champ choix-logo" role="group" aria-labelledby="titre-logo"><b id="titre-logo">Logo de la mairie</b><p>Ou celui du CCAS, de l'association. L'image reste dans cette page : rien n'est envoyé.</p><p class="liens"><button type="button" id="choisir-logo">Choisir une image</button><button type="button" id="retirer-logo" hidden>Retirer le logo</button></p><p id="etat-logo" role="status"></p><input type="file" id="logo" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" aria-label="Logo de la mairie" hidden></div>
+  <details class="groupe"><summary>La poser sur le site de la commune</summary><p>Collez ce code dans une page du site : la liste s'y affiche et se met à jour chaque mois. Aucun cookie, aucun compte.</p><textarea id="code-module" rows="6" readonly aria-label="Code à coller"></textarea><button type="button" class="touche" id="copier-module" disabled>Copier le code</button></details>
+</div>
+<article class="feuille" id="apercu" aria-label="Aperçu de la feuille">
+  <div class="titre nuit"><svg class="marque-atlas" viewBox="0 0 96 96" aria-hidden="true" focusable="false"><path fill="var(--e)" fill-rule="evenodd" d="M18 6H78V44L48 74L18 44ZM42.6 18L53.4 18L53.4 27.6L63 27.6L63 38.4L53.4 38.4L53.4 48L42.6 48L42.6 38.4L33 38.4L33 27.6L42.6 27.6Z"/><path fill="var(--signal)" d="M12 48L48 84L84 48V62L48 96L12 62Z"/></svg><div><h2>Choisissez <span class="nom" style="font-size:3.1em"><i>une</i> commune</span></h2><p>La feuille s'écrit toute seule, vous l'ajustez puis vous l'imprimez. <a href="#48300/Langogne">Voir un exemple</a></p></div><img src="irreductix-logo-sombre-transparent.svg" alt="Irréductix" width="253" height="65"></div>
+  <div class="rubriques presentation">
+    <div class="rub"><h3>Ce qu'on y trouve</h3><p>Les médecins généralistes, pharmacies, infirmiers, dentistes et kinésithérapeutes de la commune avec leur téléphone, les urgences et la maternité les plus proches, les numéros d'urgence. Quand la commune n'a pas de médecin, ceux des communes voisines, avec la distance.</p></div>
+    <div class="rub"><h3>Pour qui</h3><p>Les mairies et leurs centres d'action sociale, les assistantes sociales, les écoles, les associations, les gardiens d'immeuble, et tous ceux qui accompagnent une personne sans internet.</p></div>
+    <div class="rub"><h3>Ce que vous pouvez changer</h3><p>Les rubriques, les lignes que vous savez fausses, un mot à vous et le logo de la mairie. Rien n'est envoyé ni enregistré : ce que vous ajoutez reste dans cette page.</p></div>
+    <div class="rub"><h3>Ce qu'elle ne dit pas</h3><p>Les horaires, les gardes, et qui prend de nouveaux patients. Relisez-la avant de la distribuer : vous connaissez votre commune mieux que les annuaires.</p></div>
+  </div>
+</article>
+</main>
+<script src="outils.js"></script>
+<script src="fiche.js"></script>
+<script src="qr.js"></script>
+<script src="logo.js"></script>
+<script src="composer.js"></script>
+<script src="commun.js"></script>
+<script src="feuille.js"></script>
+</body>
+</html>

@@ -25,7 +25,9 @@ import { lireXlsx } from '../src/xlsx.mjs';
 import { construire } from '../scripts/construire.mjs';
 
 vm.runInThisContext(readFileSync(new URL('../site/outils.js', import.meta.url), 'utf8'));
+for (const f of ['qr', 'composer']) vm.runInThisContext(readFileSync(new URL(`../site/${f}.js`, import.meta.url), 'utf8'));
 const O = globalThis.AtlasOutils; const F = globalThis.AtlasFiche;
+const C = globalThis.AtlasComposer;
 
 const ETABLISSEMENTS = ['finess_et', 'finess_ej', 'nom_court', 'nom_long', 'siret', 'categorie', 'categorie_libelle', 'domaine', 'etat', 'date_ouverture', 'date_premiere_autorisation', 'date_fermeture',
   'numero_voie', 'type_voie', 'libelle_voie', 'complement_voie', 'lieu_dit', 'adresse_ligne_4', 'code_postal', 'commune_acheminement', 'departement', 'departement_libelle', 'latitude', 'longitude', 'telephone',
@@ -251,7 +253,7 @@ test('la construction écrit la France, un fichier par département, les fiches 
   assert.equal(JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)[1]).identifier.value, '440000271');
   assert.match(readFileSync(join(pages, 'departement', '44.html'), 'utf8'), /Les urgences.*440000271\.html/s);
   assert.equal(existsSync(join(pages, 'departement', '974.html')), false, 'pas de page pour un département sans établissement de soins');
-  assert.equal((readFileSync(join(pages, 'sitemap.xml'), 'utf8').match(/<loc>/g) || []).length, 5);
+  assert.equal((readFileSync(join(pages, 'sitemap.xml'), 'utf8').match(/<loc>/g) || []).length, 6);
 });
 
 test('les outils de la page : noms, dates, périodes, écarts, recherche, départements visibles', () => {
@@ -455,3 +457,46 @@ test('la position d\'un cabinet est écartée quand elle tombe loin de sa commun
   assert.deepEqual(positionSure(l('Bourg', '97370'), [3.64, -54.03], [2.9, -53.2]), [3.64, -54.03], 'les communes de Guyane sont vastes');
 });
 
+test('la feuille d\'une commune : ses adresses d\'abord, puis les plus proches', async () => {
+  const lieu = { nom: 'Saint-Étienne-le-Bourg', code: '44999', codes: ['44999'], latitude: 47, longitude: 0, departement: '44' };
+  const dedans = (commune, codePostal) => C.dansLaCommune({ commune, codePostal }, lieu);
+  assert.deepEqual([dedans('St Étienne le Bourg', '44999'), dedans('Saint-Étienne-le-Bourg Cedex 2', '44998'), dedans('Saint-Étienne', '44999'), dedans('Saint-Étienne', '42000'), dedans('Autre', '44999')], [true, true, true, false, false]);
+  const paris = { nom: 'Paris 15e Arrondissement', codes: ['75015'] };
+  assert.deepEqual([C.dansLaCommune({ commune: 'Paris', codePostal: '75015' }, paris), C.dansLaCommune({ commune: 'Paris', codePostal: '75011' }, paris)], [true, false]);
+  assert.deepEqual(['Nantes', 'Le Mans', 'Les Ulis', 'Paris 15e Arrondissement'].map(C.a), ['à Nantes', 'au Mans', 'aux Ulis', 'à Paris 15e']);
+
+  const cabinet = (commune, latitude, ...personnes) => [latitude, 0, 'rue ' + latitude, commune === 'Loin' ? '44100' : '44999', commune, 0, personnes];
+  const etablissements = O.cabinets([cabinet('Saint-Étienne-le-Bourg', 47.01, ['Dr A', '0240000001', 1], ['Dr B', '0240000001', 1], ['Dr C', '', 1]), cabinet('Voisine', 47.05, ['Dr <D>', '0240000002', 1]), cabinet('Loin', 48.8, ['Dr E', '0240000003', 1])], 'generaliste', '44');
+  const departements = [{ code: '44', boite: [46, -1, 49, 1] }]; const rubrique = C.RUBRIQUES[0];
+  const r = await C.composer({ rubrique, lieu, departements, charger: async () => ({ etablissements }) });
+  assert.deepEqual(r.chezSoi.map((x) => [x.noms.join(), x.telephone]), [['Dr A,Dr B', '0240000001'], ['Dr C', '']], 'une ligne par numéro, ceux que l\'on peut appeler d\'abord');
+  assert.deepEqual(r.ailleurs.map((x) => x.noms[0]), ['Dr <D>'], 'à 200 km, ce n\'est plus près de chez soi');
+  assert.deepEqual(C.montrer(r, new Set([r.chezSoi[1].cle])).lignes.map((x) => x.noms[0]), ['Dr A', 'Dr <D>'], 'une ligne retirée ne revient pas');
+  const rub = (min, max, n) => ({ rubrique: { min, max }, chezSoi: Array.from({ length: n }, (x, i) => ({ cle: String(i) })) }); const place = (n) => (x) => x.reduce((s, y) => s + y, 0) <= n;
+  assert.deepEqual([[99], [8], [3]].map(([n]) => C.repartir([rub(3, 10, 40), rub(1, 6, 6), rub(2, 2, 0)], new Set(), place(n))), [[10, 6, 2], [4, 2, 2], [3, 1, 2]], 'une adresse de plus à chacune, tant que la page suffit');
+  const html = C.feuille({ lieu, liste: [C.montrer(r, new Set())], mot: '<b>mot</b>', jour: '2026-12-21', france: { instantane: '2026-12-01' }, adresse: C.module(lieu, C.BASE) });
+  assert.ok(html.includes('Dr &lt;D&gt;') && html.includes('&lt;b&gt;mot') && html.includes('tel:0240000002') && html.includes('class="qr"'));
+
+  assert.deepEqual(C.lireAdresse(C.ecrireAdresse({ code: '44150', nom: 'Vair-sur-Loire' }, ['ehpad', 'pharmacie', 'rien'])), { code: '44150', nom: 'Vair-sur-Loire', cles: ['pharmacie', 'ehpad'] });
+  assert.deepEqual(C.lireAdresse(C.ecrireAdresse({ code: '44000', nom: 'L\'Île/"x' }, C.BASE)).nom, 'L\'Île/"x'); assert.equal(C.lireAdresse('#nantes'), null);
+});
+
+test('le logo de la mairie perd ses marges et prend la place de celui de l\'atlas', async () => {
+  await import('../site/logo.js'); const { cadre } = globalThis.AtlasLogo; const V = [0, 0, 0, 0]; const B = [255, 255, 255, 255]; const R = [180, 20, 30, 255];
+  const image = (...p) => Uint8ClampedArray.from(p.flat());
+  assert.deepEqual(cadre(image(B, B, B, B, B, R, R, B, B, B, B, B), 4, 3), { x: 1, y: 1, l: 2, h: 1, clair: false }, 'marges blanches');
+  assert.deepEqual(cadre(image(V, V, V, V, B, B, V, V, V), 3, 3), { x: 1, y: 1, l: 2, h: 1, clair: true }, 'logo blanc sur fond transparent');
+  assert.deepEqual(cadre(image(R, B, B, B), 2, 2), { x: 0, y: 0, l: 2, h: 2, clair: false }, 'fond coloré : on ne rogne pas');
+  assert.equal(cadre(image(B, B, B, B), 2, 2), null); assert.equal(cadre(image(V, V, V, V), 2, 2), null);
+  const C = globalThis.AtlasComposer; const de = (logo) => C.feuille({ lieu: { nom: 'Château-Gontier-sur-Mayenne', code: '53200', departement: '53' }, liste: [], mot: '', jour: '2026-12-21', france: { instantane: '2026-12-01' }, logo });
+  const taille = (html) => Number(/class="nom" style="font-size:([\d.]+)em/.exec(html)[1]);
+  const avec = de({ src: 'data:image/png;base64,"<', ratio: 4, clair: false }); assert.ok(avec.includes('width:10.00em;height:2.50em') && avec.includes('base64,&quot;&lt;') && !de().includes('class="mairie')); assert.ok(taille(avec) < taille(de()), 'le nom laisse la place au logo');
+});
+
+test('le code QR a la taille de sa version et refuse un texte trop long', () => {
+  const { modules, svg } = globalThis.AtlasQr;
+  assert.deepEqual(['a', 'x'.repeat(62), 'x'.repeat(63), 'x'.repeat(180), 'x'.repeat(412)].map((t) => modules(t).length), [21, 33, 37, 53, 77]);
+  const m = modules('https://atlas-des-soins.irreductix.fr/module.html#44000/Nantes');
+  assert.equal(m[0].slice(0, 8).map(Number).join(''), '11111110'); assert.equal(createHash('sha256').update(m.map((l) => l.map(Number).join('')).join()).digest('hex').slice(0, 12), '074d27388f51', 'code relu par un décodeur le 21 décembre 2026');
+  assert.equal(svg('x'.repeat(500), ''), '');
+});

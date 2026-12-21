@@ -232,7 +232,7 @@ function lireCommunes(liste) {
 /** Écrit une page par établissement de soins, une par département, le sommaire, les ouvertures et fermetures, et le plan du site. Rend leur nombre. */
 function ecrirePages(dossier, departements, france, mouvements, services, naissances) {
   for (const d of ['etablissement', 'departement', 'flux']) { rmSync(join(dossier, d), { recursive: true, force: true }); mkdirSync(join(dossier, d), { recursive: true }); }
-  const c = Object.fromEntries(COLONNES_POINT.map((nom, i) => [nom, i])); const adresses = ['', 'departements.html', 'mouvements.html', ...(naissances ? ['maternites.html'] : [])]; const sommaire = [];
+  const c = Object.fromEntries(COLONNES_POINT.map((nom, i) => [nom, i])); const adresses = ['', 'departements.html', 'mouvements.html', 'feuille.html', ...(naissances ? ['maternites.html'] : [])]; const sommaire = [];
   const lus = departements.map(({ code, points, fiches }) => ({ code, fiches, nom: france.departements.find((d) => d.code === code).nom, etablissements: points.map((l) => O.depuisLigne(c, l, code)) }));
   const avecPage = new Set(lus.flatMap((d) => d.etablissements.filter((e) => e.page).map((e) => e.finess)));
   for (const { code, nom, etablissements, fiches } of lus) {

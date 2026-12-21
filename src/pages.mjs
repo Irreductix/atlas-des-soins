@@ -38,7 +38,7 @@ ${flux ? `<link rel="alternate" type="application/atom+xml" title="Ce qui ouvre 
 <body class="page">
 <header class="nuit">
   <a class="marque" href="${racine || './'}" aria-label="L'atlas des soins, la carte"><span class="logo-atlas">${TETE}</span></a>
-  <nav class="liens"><a href="${racine || './'}">La carte</a><a href="${racine}departements.html">Par département</a><a href="${racine}mouvements.html">Ouvertures et fermetures</a><a href="${racine || './'}#a-propos">À propos</a></nav>
+  <nav class="liens"><a href="${racine || './'}">La carte</a><a href="${racine}departements.html">Par département</a><a href="${racine}feuille.html">Feuille à imprimer</a><a href="${racine}mouvements.html">Ouvertures et fermetures</a><a href="${racine || './'}#a-propos">À propos</a></nav>
 </header>
 <main>
 ${contenu}

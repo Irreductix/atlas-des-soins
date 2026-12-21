@@ -28,6 +28,7 @@ Tout vient de données publiques. Le site est fait de fichiers statiques : pas d
 | **L'accès avec un handicap** | Entrée, porte, stationnement, toilettes adaptées, quand Acceslibre les décrit : environ 26 000 établissements, dont beaucoup de pharmacies. On peut ne garder que les entrées sans marche. |
 | **Les prix des EHPAD** | Prix par jour et par mois, tarif dépendance, et un classement des moins chers à moins de 30 km. |
 | **La comparaison** | Deux ou trois établissements côte à côte, sur les mêmes lignes. Pas de note d'ensemble ni de classement. |
+| **[La feuille d'une commune](https://atlas-des-soins.irreductix.fr/feuille.html)** | Une page A4 à imprimer : médecins, pharmacies, infirmiers, urgences, maternité et numéros d'urgence d'une commune. On choisit les rubriques, on retire une ligne fausse, on ajoute un mot et le logo de la mairie. La même liste se pose sur le site d'une mairie, et un code QR l'ouvre sur un téléphone. |
 | **[Les maternités arrêtées](https://atlas-des-soins.irreductix.fr/maternites.html)** | Celles qui ne font plus d'accouchements depuis 2013, et la plus proche aujourd'hui. La recherche d'une maternité le signale aussi. |
 | **[Ouvertures et fermetures](https://atlas-des-soins.irreductix.fr/mouvements.html)** | Pharmacies, laboratoires, centres de santé et EHPAD ouverts ou fermés en un an, par département, avec la liste à télécharger. Les urgences et les maternités sont suivies d'un mois à l'autre. Chaque département a son flux Atom, à suivre dans un lecteur de flux. |
 | **Sur le téléphone** | L'atlas s'installe comme une application et garde alors, pour les retrouver sans réseau, les listes et les fiches déjà consultées. |
@@ -35,6 +36,7 @@ Tout vient de données publiques. Le site est fait de fichiers statiques : pas d
 
 <img src="docs/fiche.png" alt="La fiche d'un hôpital : logo et nom en tête, identité et activités de soins à gauche, lits, séjours et maternité à droite">
 
+<img src="docs/feuille.png" alt="La feuille d'une commune : réglages à gauche, page A4 prête à imprimer à droite, avec les numéros d'urgence, les pharmacies, les urgences et la maternité les plus proches">
 
 ## D'où viennent les données
 
@@ -66,6 +68,7 @@ L'atlas recopie ces sources sans les corriger ; il rend seulement les noms et le
 
 **Les maternités arrêtées.** La DREES recense chaque année les maternités qui ont au moins un lit et un accouchement. Est tenue pour arrêtée celle qui sort de la liste sans y revenir ; une autre qui apparaît la même année dans la même commune est un déménagement. La liste s'arrête à fin 2024 : l'atlas n'annonce rien de plus récent, faute de preuve. Celles qui gardent leur autorisation au répertoire restent dans la recherche, avec un avertissement.
 
+**La feuille d'une commune.** Elle montre d'abord les adresses de la commune, les plus proches du centre en tête, puis complète avec les plus proches ailleurs. Quand elle ne les montre pas toutes, elle le dit (« 6 adresses sur 80 »). Le mot ajouté, le logo et les lignes retirées restent dans la page : rien n'est envoyé ni enregistré.
 
 **La vie privée.** La position donnée par « Autour de moi » reste dans le navigateur : elle n'est ni envoyée, ni gardée, ni mise dans l'adresse de la page. Rien n'est gardé sur l'appareil pour le hors réseau tant que l'atlas n'est pas installé.
 
@@ -77,6 +80,7 @@ L'atlas recopie ces sources sans les corriger ; il rend seulement les noms et le
 - L'annuaire ne dit pas qui prend de nouveaux patients, et quelques départs y restent un temps.
 - Environ 2,5 % des professionnels ont une adresse introuvable : ils sont placés au centre de leur commune, et la liste le dit.
 - L'absence de classe de qualité ou de description de l'accès ne veut rien dire de l'établissement : l'information n'est pas publiée, ou n'a pas pu être rattachée.
+- La feuille d'une commune reprend les annuaires tels quels : la relire avant de la distribuer.
 - Les distances sont à vol d'oiseau, depuis le centre de la commune. La recherche s'arrête à 150 km.
 - La liste des lieux pratiquant l'IVG est incomplète : tous ne sont pas déclarés.
 - Environ 200 établissements n'ont aucune position dans le répertoire : ils n'apparaissent pas sur la carte.
@@ -128,6 +132,10 @@ src/logos.mjs            logo de chaque établissement, d'après src/logos.json
 src/familles.mjs         familles d'établissements affichées sur la carte
 site/                    la page : index.html, atlas.js, outils.js, style.css
 site/fiche.js            la fiche et la comparaison, communes à la carte et aux pages
+site/feuille.html        la feuille d'une commune ; composer.js choisit et écrit ses lignes
+site/module.html         la même liste, à poser sur un autre site
+site/qr.js               le code QR
+site/logo.js             le logo de la mairie, rogné dans la page
 site/hors-reseau.js      ce que garde l'application installée
 site/logos/              les images des logos
 site/vendor/leaflet/     la bibliothèque de cartographie Leaflet (licence BSD)

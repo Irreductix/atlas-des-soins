@@ -1,5 +1,5 @@
 // Fabrique les données de l'atlas à partir des fichiers publics :
-//   node scripts/construire.mjs --finess <dossier> --has <valeurs.csv> --ehpad <dossier> --communes <fichiers> --ameli <dossier> --positions <positions.csv>
+//   node scripts/construire.mjs --finess <dossier> --has <valeurs.csv> --ehpad <dossier> --communes <fichiers> --anciennes <anciennes.json> --ameli <dossier> --positions <positions.csv>
 //     --essms <essms.xlsx> --acceslibre <acceslibre.csv> --maternites <maternites.csv> --avant <services.json> --sortie site/donnees --pages site
 // <dossier> de --finess contient etablissements.csv, activites.csv et structures-resume.json, produits par referentiels-sante.
 // Écrit france.json (les départements), departements/<code>.json (les établissements de chacun),
@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { lireAcceslibre } from '../src/acceslibre.mjs';
 import { fluxAtom, nouvellesDe } from '../src/flux.mjs';
 import { lireMaternites, releverMaternites } from '../src/maternites.mjs';
+import { reconnaitreCommune } from '../src/communes.mjs';
 import { BESOINS, besoinsDe } from '../src/besoins.mjs';
 import { departementDe, PROFESSIONS, completerTelephones, lireCabinets, lireCentres } from '../src/cabinets.mjs';
 import { lirePrix, prixAffiche } from '../src/ehpad.mjs';
@@ -33,9 +34,9 @@ const O = globalThis.AtlasOutils; const F = globalThis.AtlasFiche;
 const TERRITOIRES = { 971: 'Guadeloupe', 972: 'Martinique', 973: 'Guyane', 974: 'La Réunion', 975: 'Saint-Pierre-et-Miquelon', 976: 'Mayotte', 977: 'Saint-Barthélemy', 978: 'Saint-Martin', 986: 'Wallis-et-Futuna' };
 
 /**
- * @param {{ finess: string, has?: string, ehpad?: string, communes?: string[], ameli?: string, positions?: string, essms?: string, acceslibre?: string, maternites?: string, avant?: string, sortie: string, pages?: string, journal?: (m: string) => void }} options
+ * @param {{ finess: string, has?: string, ehpad?: string, communes?: string[], anciennes?: string, ameli?: string, positions?: string, essms?: string, acceslibre?: string, maternites?: string, avant?: string, sortie: string, pages?: string, journal?: (m: string) => void }} options
  */
-export async function construire({ finess, has, ehpad, communes = [], ameli, positions, essms, acceslibre, maternites, avant, sortie, pages, journal = () => {} }) {
+export async function construire({ finess, has, ehpad, communes = [], anciennes, ameli, positions, essms, acceslibre, maternites, avant, sortie, pages, journal = () => {} }) {
   const source = existsSync(join(finess, 'structures-resume.json')) ? JSON.parse(readFileSync(join(finess, 'structures-resume.json'), 'utf8')) : {};
   const genere = new Date().toISOString().slice(0, 10); const instantane = (source.generatedAt || '').slice(0, 10);
   // Lu avant d'effacer la sortie : le relevé précédent peut s'y trouver.
@@ -68,9 +69,9 @@ export async function construire({ finess, has, ehpad, communes = [], ameli, pos
   const tous = [...departements.values()].flat();
   const acces = acceslibre ? await lireAcceslibre(acceslibre, tous) : new Map();
   if (acceslibre) journal(`${acces.size} établissements dont l'accès est décrit`);
-  const cabinets = ameli ? await lireCabinets(ameli, lirePositions(positions), centreDe(listeCommunes)) : null;
+  const cabinets = ameli ? await lireCabinets(ameli, lirePositions(positions), reconnaitreCommune(listeCommunes, anciennes ? JSON.parse(readFileSync(anciennes, 'utf8')) : [])) : null;
   if (cabinets) {
-    journal(`${cabinets.professionnels} professionnels en cabinet, dont ${cabinets.approches} placés au centre de leur commune ; ${cabinets.sansPosition} sans commune reconnue, ${cabinets.hospitaliers} internes et remplaçants écartés`);
+    journal(`${cabinets.professionnels} professionnels en cabinet, dont ${cabinets.approches} placés au centre de leur commune ; ${cabinets.sansPosition} sans commune reconnue, ${cabinets.hospitaliers} internes et remplaçants écartés, ${cabinets.corrigees} noms de communes corrigés`);
     journal(`${completerTelephones(tous, cabinets.telephones, await lireCentres(ameli))} téléphones ajoutés`);
   }
   // Les rapprochements ci-dessus et les logos se font sur les noms du répertoire ; ensuite, on les rend lisibles.
@@ -167,21 +168,6 @@ function autresMots(e) {
   const connus = O.simple(e.nom); return [...new Set(O.mots(e.brut))].filter((m) => m.length > 2 && !connus.includes(m)).join(' ');
 }
 
-/** Le centre d'une commune d'après son code postal et son nom, ou par son nom seul dans le même département (codes Cedex). */
-function centreDe(communes) {
-  const cle = (nom) => O.mots(nom).map((m) => (m === 'st' ? 'saint' : m === 'ste' ? 'sainte' : m)).filter((m) => !/^(cedex|\d+|arrondissement|\d+e)$/.test(m)).join(' ');
-  const parCode = new Map(); const parNom = new Map();
-  for (const c of communes) {
-    if (!c.centre) continue;
-    const place = [c.centre.coordinates[1], c.centre.coordinates[0]];
-    for (const p of c.codesPostaux ?? []) { if (!parCode.has(p)) parCode.set(p, []); parCode.get(p).push({ nom: cle(c.nom), place }); parNom.set(departementDe(p) + cle(c.nom), place); }
-  }
-  return (codePostal, ville) => {
-    const possibles = parCode.get(codePostal) ?? []; const nom = cle(ville);
-    return possibles.find((c) => c.nom === nom)?.place ?? parNom.get(departementDe(codePostal) + nom) ?? (possibles.length === 1 ? possibles[0].place : null);
-  };
-}
-
 const APPELER = 'L\'annuaire ne dit ni les horaires, ni qui prend de nouveaux patients : appelez avant de venir.';
 
 /** Écrit un fichier par métier et par département, et rend les besoins à proposer. absents : les départements sans fichier. */
@@ -262,7 +248,7 @@ function option(arguments_, nom) {
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const arguments_ = process.argv.slice(2);
   const finess = option(arguments_, '--finess'); const sortie = option(arguments_, '--sortie') ?? 'site/donnees';
-  if (!finess) { console.error('usage : node scripts/construire.mjs --finess <dossier> [--has <valeurs.csv>] [--ehpad <dossier>] [--communes <a.json,b.json>] [--ameli <dossier>] [--positions <positions.csv>] [--essms <essms.xlsx>] [--acceslibre <acceslibre.csv>] [--maternites <maternites.csv>] [--avant <services.json>] [--sortie site/donnees] [--pages site]'); process.exit(2); }
-  const [ameli, positions, essms, acceslibre, maternites, avant] = ['--ameli', '--positions', '--essms', '--acceslibre', '--maternites', '--avant'].map((o) => option(arguments_, o));
-  await construire({ finess, ameli, positions, essms, acceslibre, maternites, avant, has: option(arguments_, '--has'), ehpad: option(arguments_, '--ehpad'), communes: option(arguments_, '--communes')?.split(','), pages: option(arguments_, '--pages'), sortie, journal: (m) => console.error(m) });
+  if (!finess) { console.error('usage : node scripts/construire.mjs --finess <dossier> [--has <valeurs.csv>] [--ehpad <dossier>] [--communes <a.json,b.json>] [--anciennes <anciennes.json>] [--ameli <dossier>] [--positions <positions.csv>] [--essms <essms.xlsx>] [--acceslibre <acceslibre.csv>] [--maternites <maternites.csv>] [--avant <services.json>] [--sortie site/donnees] [--pages site]'); process.exit(2); }
+  const [anciennes, ameli, positions, essms, acceslibre, maternites, avant] = ['--anciennes', '--ameli', '--positions', '--essms', '--acceslibre', '--maternites', '--avant'].map((o) => option(arguments_, o));
+  await construire({ finess, anciennes, ameli, positions, essms, acceslibre, maternites, avant, has: option(arguments_, '--has'), ehpad: option(arguments_, '--ehpad'), communes: option(arguments_, '--communes')?.split(','), pages: option(arguments_, '--pages'), sortie, journal: (m) => console.error(m) });
 }

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 
 import { accesDeLigne } from '../src/acceslibre.mjs';
+import { lettresDEcart, reconnaitreCommune } from '../src/communes.mjs';
 import { BESOINS, besoinsDe } from '../src/besoins.mjs';
 import { PROFESSIONS, completerTelephones, departementDe, empreinte, lireCabinets, positionSure, professionDeLigne, secteurDeLigne } from '../src/cabinets.mjs';
 import { lirePrix, prixAffiche, prixDeLigne } from '../src/ehpad.mjs';
@@ -352,14 +353,14 @@ test('les professionnels en cabinet : métier, secteur, adresse partagée, retra
   const dossier = mkdtempSync(join(tmpdir(), 'atlas-ameli-')); const colonnes = Object.keys(CABINET);
   const lignes = [CABINET, { ...CABINET, ps_activite_nom: 'ABEL', ps_activite_prenom: 'JO', secteur_conventionnel_code: '3' }, { ...CABINET, coordonnees_voie: 'ADRESSE INCONNUE', ps_activite_nom: 'ZOLA' }, { ...CABINET, specialite_code: '50', ps_activite_raison_sociale: 'PHARMACIE DU PORT' }];
   writeFileSync(join(dossier, 'ps.csv'), [colonnes, ...lignes.map((l) => colonnes.map((c) => l[c]))].map((l) => l.join(';')).join('\n') + '\n');
-  const r = await lireCabinets(dossier, new Map([[cleAdresse(CABINET), [47.21, -1.56]]]), () => [47.2, -1.5]);
+  const r = await lireCabinets(dossier, new Map([[cleAdresse(CABINET), [47.21, -1.56]]]), () => ({ place: [47.2, -1.5], nom: 'Nantes', officielle: '', corrigee: false }));
   const lieux = [...r.metiers.get('generaliste').get('44').values()];
   assert.deepEqual(lieux[0], [47.21, -1.56, '3 rue du Port', '44000', 'Nantes', 0, [['Dr Jo Abel', '0240000001', 2], ['Dr Lea Martin', '0240000001', 1]]]);
   assert.deepEqual([lieux[1][5], r.professionnels, r.approches], [1, 3, 1], 'une adresse introuvable est placée au centre de la commune, et le dit');
 
   const foule = mkdtempSync(join(tmpdir(), 'atlas-foule-')); const hopital = Array.from({ length: 15 }, (_, i) => ({ ...CABINET, ps_activite_nom: 'INTERNE ' + i, coordonnees_num_tel: '' }));
   writeFileSync(join(foule, 'ps.csv'), [colonnes, ...[CABINET, ...hopital].map((l) => colonnes.map((c) => l[c]))].map((l) => l.join(';')).join('\n') + '\n');
-  const f = await lireCabinets(foule, new Map(), () => [47.2, -1.5]);
+  const f = await lireCabinets(foule, new Map(), () => ({ place: [47.2, -1.5], nom: 'Nantes', officielle: '', corrigee: false }));
   assert.deepEqual([f.professionnels, f.hospitaliers, [...f.metiers.get('generaliste').get('44').values()][0][6].map((p) => p[0])], [1, 15, ['Dr Lea Martin']], 'les internes d\'un hôpital ne sont pas des cabinets');
 
   const lus = O.cabinets(lieux, 'generaliste', '44');
@@ -447,6 +448,30 @@ test('le flux d\'un département est un fichier Atom bien formé', () => {
   const flux = fluxAtom({ fichier: '44', nom: 'Loire-Atlantique', lien: 'departement/44.html', nouvelles, maj: '2026-11-01' });
   assert.match(flux, /Fermeture : Pharmacie &lt;du&gt; Port &amp; Cie \(Nantes\)/); assert.match(flux, /<updated>2026-11-01T00:00:00Z<\/updated>/);
   assert.equal((flux.match(/<entry>/g) || []).length, 2);
+});
+
+test('la commune se retrouve sous un nom mal écrit, abrégé ou ancien, et dans le doute rien ne change', async () => {
+  const commune = (nom, code, ...codesPostaux) => ({ nom, code, codesPostaux, centre: { coordinates: [6, 49] } });
+  const reconnaitre = reconnaitreCommune([commune('Petite-Rosselle', '57537', '57540'), commune('Ancy-Dornot', '57021', '57130'), commune('Ars-sur-Moselle', '57032', '57130'), commune('Boulay-Moselle', '57097', '57220'), commune('Bannay', '57048', '57220'),
+    commune('Saint-Denis', '97411', '97400', '97490'), commune('Paris', '75056', '75015'), commune('Paris 15e Arrondissement', '75115', '75015'), commune('Vallon', '01001', '01000'), commune('Ballon', '01002', '01000'), commune('Évry-Courcouronnes', '91228', '91000')], [{ nom: 'Ancy-sur-Moselle', chefLieu: '57021' }]);
+  const lu = (codePostal, ville) => { const r = reconnaitre(codePostal, ville); return r && [r.nom, r.officielle, r.corrigee]; };
+  assert.deepEqual([lettresDEcart('imsming', 'insming'), lettresDEcart('', 'abc'), lettresDEcart('metz', 'metz')], [1, 3, 0]);
+  assert.deepEqual(lu('57540', 'PETITE ROSSELLE'), ['Petite-Rosselle', '', false]); assert.deepEqual(lu('57540', 'PETITE ROSELLE'), ['Petite-Rosselle', '', true]);
+  assert.deepEqual(lu('57130', 'ANCY SUR MOSELLE'), ['Ancy-sur-Moselle', 'Ancy-Dornot', false], 'l\'ancien nom reste écrit, la commune est connue');
+  assert.deepEqual(lu('57220', 'BOULAY'), ['Boulay-Moselle', '', true]); assert.deepEqual(lu('91035', 'EVRY CEDEX'), ['Évry-Courcouronnes', '', true]);
+  assert.deepEqual(lu('97490', 'STE CLOTILDE'), ['', 'Saint-Denis', false], 'un quartier garde son nom'); assert.deepEqual(lu('75015', 'PARIS'), ['Paris', '', false]);
+  assert.equal(lu('01000', 'GALLON'), null, 'deux communes aussi proches l\'une que l\'autre'); assert.equal(lu('57220', 'VOLMERANGE'), null); assert.equal(lu('98000', 'MONACO'), null);
+  assert.ok(cleAdresse({ ...CABINET, coordonnees_ville: 'NANTE' }, { nom: 'Nantes', corrigee: true }).endsWith('|Nantes'), 'l\'IGN reçoit le bon nom'); assert.ok(cleAdresse(CABINET, { nom: 'Nantes', corrigee: false }).endsWith('|NANTES'));
+
+  const dossier = mkdtempSync(join(tmpdir(), 'atlas-noms-')); const colonnes = Object.keys(CABINET); const lignes = [['57540', 'PETITE ROSELLE'], ['57130', 'ANCY SUR MOSELLE']].map(([coordonnees_code_postal, coordonnees_ville]) => ({ ...CABINET, coordonnees_code_postal, coordonnees_ville }));
+  writeFileSync(join(dossier, 'ps.csv'), [colonnes, ...lignes.map((l) => colonnes.map((c) => l[c]))].map((l) => l.join(';')).join('\n') + '\n');
+  const r = await lireCabinets(dossier, new Map(), reconnaitre); const [rosselle, ancy] = O.cabinets([...r.metiers.get('generaliste').get('57').values()], 'generaliste', '57');
+  assert.deepEqual([rosselle.commune, rosselle.officielle, ancy.commune, ancy.officielle, r.corrigees], ['Petite-Rosselle', '', 'Ancy-sur-Moselle', 'Ancy-Dornot', 1]);
+  assert.deepEqual([C.dansLaCommune(ancy, { nom: 'Ancy-Dornot', codes: ['57130'] }), C.dansLaCommune(ancy, { nom: 'Ars-sur-Moselle', codes: ['57130'] })], [true, false]);
+  const lieu = { nom: 'Ancy-Dornot', code: '57130', codes: ['57130'], latitude: 49, longitude: 6, departement: '57' }; const f = await C.composer({ rubrique: C.RUBRIQUES[0], lieu, departements: [{ code: '57', boite: [48, 5, 50, 8] }], charger: async () => ({ etablissements: [rosselle, ancy] }) });
+  const html = C.rubriques([C.montrer(f, new Set())]); assert.ok(html.includes('rue du Port, Ancy-sur-Moselle'), 'la feuille dit l\'ancienne commune');
+  const vire = await C.composer({ rubrique: C.RUBRIQUES[0], lieu: { ...lieu, nom: 'Vire Normandie' }, departements: [{ code: '57', boite: [48, 5, 50, 8] }], charger: async () => ({ etablissements: [{ ...ancy, commune: 'Vire', officielle: 'Vire Normandie' }] }) });
+  assert.equal(vire.chezSoi[0].quartier, '', 'un ancien nom contenu dans le nouveau ne se répète pas');
 });
 
 test('la position d\'un cabinet est écartée quand elle tombe loin de sa commune', () => {

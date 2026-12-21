@@ -1,20 +1,22 @@
 // Place sur la carte les adresses des cabinets, avec le géocodage public de la Géoplateforme (IGN, Base adresse nationale) :
-//   node scripts/geocoder.mjs <ameli/ps.csv> <positions.csv>
+//   node scripts/geocoder.mjs <ameli/ps.csv> <positions.csv> <communes.json,arrondissements.json> <anciennes.json>
 // Les adresses déjà connues du fichier de positions ne sont pas redemandées. Seules les adresses partent, jamais les noms.
 
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 import { decouper, lireCsv } from '../src/finess.mjs';
 import { departementDe } from '../src/cabinets.mjs';
+import { reconnaitreCommune } from '../src/communes.mjs';
 import { cleAdresse, lirePositions } from '../src/positions.mjs';
 
 const SERVICE = 'https://data.geopf.fr/geocodage/search/csv';
 const LOT = 8000; const ENSEMBLE = 4;
-const [source, sortie] = process.argv.slice(2);
-if (!source || !sortie) { console.error('usage : node scripts/geocoder.mjs <ps.csv> <positions.csv>'); process.exit(2); }
+const [source, sortie, communes, anciennes] = process.argv.slice(2);
+if (!source || !sortie || !communes || !anciennes) { console.error('usage : node scripts/geocoder.mjs <ps.csv> <positions.csv> <communes.json,arrondissements.json> <anciennes.json>'); process.exit(2); }
 
+const lire = (f) => JSON.parse(readFileSync(f, 'utf8')); const reconnaitre = reconnaitreCommune(communes.split(',').flatMap(lire), lire(anciennes));
 const connues = lirePositions(sortie); const vues = new Set();
-for await (const l of lireCsv(source)) vues.add(cleAdresse(l));
+for await (const l of lireCsv(source)) vues.add(cleAdresse(l, reconnaitre(l.coordonnees_code_postal, l.coordonnees_ville)));
 
 /** Demande un lot d'adresses ; selonCodePostal restreint la recherche au code postal écrit. */
 async function demander(cles, selonCodePostal) {

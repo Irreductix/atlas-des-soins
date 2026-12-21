@@ -37,14 +37,18 @@
   const cleCommune = (nom) => O.mots(nom).map((m) => (m === 'st' ? 'saint' : m === 'ste' ? 'sainte' : m)).filter((m) => !/^(cedex|\d+|arrondissement|\d+er?)$/.test(m)).join(' ');
   /** Une adresse est-elle dans la commune ? Une commune nouvelle garde souvent, dans les annuaires, son ancien nom. */
   function dansLaCommune(e, lieu) {
+    if (e.officielle) return e.officielle === lieu.nom;
     const a = cleCommune(e.commune); const b = cleCommune(lieu.nom); const memeCode = lieu.codes.includes(e.codePostal);
     if (/Arrondissement$/.test(lieu.nom)) return a === b && memeCode;
     return a === b || (memeCode && (a.startsWith(b + ' ') || b.startsWith(a + ' ')));
   }
 
+  /** Le quartier ou l'ancienne commune, si la commune ne le dit pas déjà : « Vire » n'apprend rien à Vire Normandie. */
+  const quartierDe = (e) => (e.officielle && !cleCommune(e.officielle).startsWith(cleCommune(e.commune)) ? O.commune(e.commune) : '');
+
   /** Une ligne par établissement ; pour un cabinet, une par numéro de téléphone. */
   function lignesDe(e, km, ici) {
-    const commun = { adresse: e.adresse, commune: O.commune(e.commune), km: e.approche ? null : km, ici };
+    const commun = { adresse: e.adresse, commune: O.commune(e.commune), quartier: quartierDe(e), km: e.approche ? null : km, ici };
     if (!e.personnes) return [Object.assign({ cle: e.finess, noms: [O.titre(e.nom)], telephone: e.telephone }, commun)];
     const parNumero = new Map(); for (const p of e.personnes) { if (!parNumero.has(p.telephone)) parNumero.set(p.telephone, new Set()); parNumero.get(p.telephone).add(p.nom); }
     return [...parNumero].map(([telephone, noms]) => Object.assign({ cle: [...noms][0] + '|' + telephone + '|' + e.adresse, noms: [...noms], telephone }, commun));
@@ -100,7 +104,7 @@
   const INSECABLE = '\u00a0';
   function ligne(l, modifiable) {
     const reste = l.noms.length - NOMS; const noms = (reste > 1 ? l.noms.slice(0, NOMS) : l.noms).join(', ') + (reste > 1 ? ' et ' + reste + ' autres' : '');
-    const ou = ([l.adresse, l.ici ? '' : l.commune].filter(Boolean).join(', ') + (l.ici || l.km === null ? '' : ' (' + O.distance(l.km).replace(/ (?=km)/, INSECABLE) + ')')).replace(/^\d+(?: ?(?:bis|ter|[a-z]))? (?=\S)/i, (numero) => numero.replace(/ /g, INSECABLE));
+    const ou = ([l.adresse, l.ici ? l.quartier : l.commune].filter(Boolean).join(', ') + (l.ici || l.km === null ? '' : ' (' + O.distance(l.km).replace(/ (?=km)/, INSECABLE) + ')')).replace(/^\d+(?: ?(?:bis|ter|[a-z]))? (?=\S)/i, (numero) => numero.replace(/ /g, INSECABLE));
     return '<li><div><b>' + echapper(noms) + '</b> <span>' + echapper(ou) + '</span>' + '</div><p>'
       + (/^\d{10}$/.test(l.telephone) ? '<a href="tel:' + l.telephone + '">' + O.telephone(l.telephone) + '</a>' : '')
       + (modifiable ? '<button type="button" class="oter" data-oter="' + echapper(l.cle) + '" aria-label="Retirer ' + echapper(noms) + '">Retirer</button>' : '') + '</p></li>';

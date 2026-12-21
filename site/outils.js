@@ -225,7 +225,7 @@
 
   /** Les cabinets d'un métier dans un département : une entrée par adresse, avec ceux qui y exercent. */
   function cabinets(lignes, metier, code) {
-    return lignes.map((l) => ({ latitude: l[0], longitude: l[1], adresse: l[2], codePostal: l[3], commune: l[4], approche: l[5] === 1, personnes: l[6].map((p) => ({ nom: p[0], telephone: p[1], secteur: p[2] })), besoins: [metier], departement: code }));
+    return lignes.map((l) => ({ latitude: l[0], longitude: l[1], adresse: l[2], codePostal: l[3], commune: l[4], officielle: l[7] || '', approche: l[5] === 1, personnes: l[6].map((p) => ({ nom: p[0], telephone: p[1], secteur: p[2] })), besoins: [metier], departement: code }));
   }
 
   /** Les mêmes cabinets, réduits à ceux qui ne pratiquent pas de dépassement. */

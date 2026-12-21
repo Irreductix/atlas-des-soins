@@ -40,6 +40,7 @@ jobs:
         run: |
           curl -sSfL --retry 3 -o sources/communes.json "https://geo.api.gouv.fr/communes?fields=nom,codesPostaux,codeDepartement,centre,population&zone=metro,drom,com&format=json"
           curl -sSfL --retry 3 -o sources/arrondissements.json "https://geo.api.gouv.fr/communes?type=arrondissement-municipal&fields=nom,codesPostaux,codeDepartement,centre,population&format=json"
+          curl -sSfL --retry 3 -o sources/anciennes.json "https://geo.api.gouv.fr/communes_associees_deleguees?fields=nom,code,chefLieu&format=json"
       - name: Prix des EHPAD
         run: node scripts/telecharger-ehpad.mjs sources/ehpad
       - name: Annuaire santé, évaluations du médico-social, accessibilité, maternités
@@ -51,7 +52,7 @@ jobs:
           key: positions-${{ github.run_id }}
           restore-keys: positions-
       - name: Positions des cabinets
-        run: node scripts/geocoder.mjs sources/ameli/ps.csv sources/positions.csv
+        run: node scripts/geocoder.mjs sources/ameli/ps.csv sources/positions.csv sources/communes.json,sources/arrondissements.json sources/anciennes.json
       # Le relevé publié la fois précédente porte l'historique des urgences et des maternités : sans lui, on ne publie pas.
       # Seule une première publication (404) peut s'en passer.
       - name: Relevé précédent des services
@@ -64,7 +65,7 @@ jobs:
             *) exit 1 ;;
           esac
       - name: Données et pages de l'atlas
-        run: node --max-old-space-size=6000 scripts/construire.mjs --finess sources/finess --has sources/valeurs.csv --ehpad sources/ehpad --communes sources/communes.json,sources/arrondissements.json --ameli sources/ameli --positions sources/positions.csv --essms sources/essms.xlsx --acceslibre sources/acceslibre.csv --maternites sources/maternites.csv --avant sources/services.json --sortie site/donnees --pages site
+        run: node --max-old-space-size=6000 scripts/construire.mjs --finess sources/finess --has sources/valeurs.csv --ehpad sources/ehpad --communes sources/communes.json,sources/arrondissements.json --anciennes sources/anciennes.json --ameli sources/ameli --positions sources/positions.csv --essms sources/essms.xlsx --acceslibre sources/acceslibre.csv --maternites sources/maternites.csv --avant sources/services.json --sortie site/donnees --pages site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

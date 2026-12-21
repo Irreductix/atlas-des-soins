@@ -54,13 +54,15 @@ Tout vient de données publiques. Le site est fait de fichiers statiques : pas d
 | Logos | Sites officiels des établissements, et Wikimedia Commons quand une version libre y existe ; la source est indiquée au pied de chaque fiche et dans [src/logos.json](src/logos.json) | Propriété des établissements, ou licence libre indiquée |
 | Fond de carte | Plan IGN, Institut national de l'information géographique et forestière | Licence Ouverte 2.0 |
 
-L'atlas recopie ces sources sans les corriger ; il rend seulement les noms et les adresses lisibles (accents, abréviations). Une erreur vue sur une fiche vient presque toujours du répertoire : c'est à l'établissement ou à son agence régionale de santé de la faire rectifier.
+L'atlas recopie ces sources ; il rend seulement les noms et les adresses lisibles (accents, abréviations) et corrige les noms de communes mal écrits. Une erreur vue sur une fiche vient presque toujours du répertoire : c'est à l'établissement ou à son agence régionale de santé de la faire rectifier.
 
 **La certification.** La Haute Autorité de santé publie séparément les décisions rendues selon la version 2021 de ses exigences et selon la version 2025. La fiche montre la plus récente des deux et dit de quelle version elle relève.
 
 **Les prix des EHPAD.** La CNSA les publie tels que les établissements les saisissent, une fois par an au moins. La dernière déclaration l'emporte. Les montants manifestement faux (moins de 20 € ou plus de 400 € par jour) sont écartés.
 
 **Les professionnels en cabinet.** Ce sont des données personnelles, publiées par l'Assurance maladie et réutilisées dans le respect de la vie privée. L'atlas ne garde que le nom, l'adresse professionnelle, le téléphone et le secteur. Aucune page ne leur est consacrée, `robots.txt` demande aux moteurs de ne pas lire ces fichiers, et le dépôt n'en contient aucun. Les généralistes sans téléphone inscrits à 15 ou plus à une même adresse sont écartés : ce sont les internes et remplaçants des hôpitaux. Un professionnel qui ne veut pas figurer ici écrit à contact@irreductix.fr : `node scripts/retirer.mjs` ajoute son empreinte, pas son nom, à `src/retraits.json`.
+
+**Les communes.** L'annuaire santé en écrit beaucoup de travers : faute de frappe, nom abrégé, ancienne commune, quartier. L'atlas retrouve la bonne parmi celles du code postal, et ne corrige que s'il n'y a qu'une candidate. Un ancien nom ou un quartier reste affiché, il aide à trouver l'endroit.
 
 **L'accessibilité.** Acceslibre ne porte pas les numéros FINESS : un lieu est rattaché à un établissement proche qui porte le même nom. Dans le doute, rien n'est affiché.
 
@@ -99,9 +101,11 @@ npx referentiels-sante finess --mensuel --activites --sans-jsonl --sans-historiq
 curl -L -o sources/valeurs.csv https://minio.data.has-sante.fr/bqss/prod/valeurs.csv
 node scripts/telecharger-ehpad.mjs sources/ehpad
 curl -o sources/communes.json "https://geo.api.gouv.fr/communes?fields=nom,codesPostaux,codeDepartement,centre,population&zone=metro,drom,com&format=json"
+curl -o sources/arrondissements.json "https://geo.api.gouv.fr/communes?type=arrondissement-municipal&fields=nom,codesPostaux,codeDepartement,centre,population&format=json"
+curl -o sources/anciennes.json "https://geo.api.gouv.fr/communes_associees_deleguees?fields=nom,code,chefLieu&format=json"
 node scripts/telecharger.mjs sources
-node scripts/geocoder.mjs sources/ameli/ps.csv sources/positions.csv
-node --max-old-space-size=4000 scripts/construire.mjs --finess sources/finess --has sources/valeurs.csv --ehpad sources/ehpad --communes sources/communes.json --ameli sources/ameli --positions sources/positions.csv --essms sources/essms.xlsx --acceslibre sources/acceslibre.csv --maternites sources/maternites.csv --avant site/donnees/services.json --sortie site/donnees --pages site
+node scripts/geocoder.mjs sources/ameli/ps.csv sources/positions.csv sources/communes.json,sources/arrondissements.json sources/anciennes.json
+node --max-old-space-size=4000 scripts/construire.mjs --finess sources/finess --has sources/valeurs.csv --ehpad sources/ehpad --communes sources/communes.json,sources/arrondissements.json --anciennes sources/anciennes.json --ameli sources/ameli --positions sources/positions.csv --essms sources/essms.xlsx --acceslibre sources/acceslibre.csv --maternites sources/maternites.csv --avant site/donnees/services.json --sortie site/donnees --pages site
 ```
 
 Le premier placement des adresses sur la carte est long ; ensuite, seules les nouvelles sont demandées. La construction prend deux à trois minutes et écrit `site/donnees/`, puis les pages des établissements et des départements. Il reste à servir le dossier `site/` avec n'importe quel serveur de fichiers, par exemple `npx serve site`. Seule l'option `--finess` est obligatoire : sans les autres, il manque les rubriques correspondantes.
@@ -121,6 +125,7 @@ src/has.mjs              certification, satisfaction, indicateurs, activité
 src/besoins.mjs          ce que l'on peut chercher près de chez soi, et qui y répond
 src/ehpad.mjs            prix des EHPAD
 src/essms.mjs            évaluations du social et du médico-social
+src/communes.mjs         la commune officielle derrière la ville écrite dans une adresse
 src/cabinets.mjs         professionnels en cabinet, téléphones manquants
 src/acceslibre.mjs       accessibilité
 src/mouvements.mjs       ouvertures et fermetures

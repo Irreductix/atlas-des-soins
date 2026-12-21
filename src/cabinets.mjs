@@ -78,15 +78,16 @@ export function positionSure(l, trouvee, repli) {
 
 /**
  * Lit l'annuaire et range les professionnels par métier, département et adresse.
- * Une ligne : [latitude, longitude, adresse, code postal, commune, position approchée (0 ou 1), [[nom, téléphone, secteur], …]]
+ * Une ligne : [latitude, longitude, adresse, code postal, commune, position approchée (0 ou 1), [[nom, téléphone, secteur], …], commune officielle si elle porte un autre nom]
  * @param {Map<string, [number, number] | null>} positions
- * @param {(codePostal: string, ville: string) => [number, number] | null} centre repli : le centre de la commune
+ * @param {(codePostal: string, ville: string) => { place: [number, number], nom: string, officielle: string, corrigee: boolean } | null} reconnaitre voir communes.mjs
  */
-export async function lireCabinets(dossier, positions, centre) {
-  const metiers = new Map(PROFESSIONS.map((p) => [p.cle, new Map()])); let professionnels = 0; let sansPosition = 0; let approches = 0;
+export async function lireCabinets(dossier, positions, reconnaitre) {
+  const metiers = new Map(PROFESSIONS.map((p) => [p.cle, new Map()])); let professionnels = 0; let sansPosition = 0; let approches = 0; const corrigees = new Set();
   const telephones = []; // pharmacies et laboratoires, pour compléter le répertoire
   for await (const l of lireCsv(join(dossier, 'ps.csv'))) {
-    const repli = centre(l.coordonnees_code_postal, l.coordonnees_ville); const place = positionSure(l, positions.get(cleAdresse(l)), repli); const telephone = numero(l.coordonnees_num_tel);
+    const commune = reconnaitre(l.coordonnees_code_postal, l.coordonnees_ville); const repli = commune?.place ?? null; if (commune?.corrigee) corrigees.add(l.coordonnees_code_postal + ' ' + l.coordonnees_ville);
+    const place = positionSure(l, positions.get(cleAdresse(l, commune)), repli); const telephone = numero(l.coordonnees_num_tel);
     if (telephone && ['50', '51', '30', '39', '40'].includes(l.specialite_code)) telephones.push({ famille: /^5/.test(l.specialite_code) ? 5 : 4, nom: l.ps_activite_raison_sociale || l.ps_activite_nom, codePostal: l.coordonnees_code_postal, place, telephone });
     const p = professionDeLigne(l); if (!p || RETRAITS.has(empreinte(l.ps_activite_nom, l.ps_activite_prenom, l.coordonnees_code_postal))) continue;
     const ou = place ?? repli;
@@ -96,7 +97,7 @@ export async function lireCabinets(dossier, positions, centre) {
     const code = departementDe(l.coordonnees_code_postal); const departements = metiers.get(p.cle);
     if (!departements.has(code)) departements.set(code, new Map());
     const adresse = adresseLisible(l.coordonnees_voie || l.coordonnees_lieu_dit); const lieux = departements.get(code); const cle = `${O.simple(adresse)}|${l.coordonnees_code_postal}|${ou[0].toFixed(4)}|${ou[1].toFixed(4)}`;
-    if (!lieux.has(cle)) lieux.set(cle, [Math.round(ou[0] * 1e5) / 1e5, Math.round(ou[1] * 1e5) / 1e5, adresse, l.coordonnees_code_postal, communeLisible(l.coordonnees_ville), place ? 0 : 1, []]);
+    if (!lieux.has(cle)) lieux.set(cle, [Math.round(ou[0] * 1e5) / 1e5, Math.round(ou[1] * 1e5) / 1e5, adresse, l.coordonnees_code_postal, commune?.nom || communeLisible(l.coordonnees_ville), place ? 0 : 1, [], ...(commune?.officielle ? [commune.officielle] : [])]);
     const gens = lieux.get(cle)[6]; const connu = gens.find((g) => g[0] === nom);
     if (connu) { connu[1] ||= telephone; continue; }
     gens.push([nom, telephone, secteurDeLigne(l, p)]); professionnels++; if (!place) approches++;
@@ -108,7 +109,7 @@ export async function lireCabinets(dossier, positions, centre) {
     if (joignables.length) lieu[6] = joignables; else lieux.delete(cle);
   }
   for (const departements of metiers.values()) for (const lieux of departements.values()) for (const lieu of lieux.values()) lieu[6].sort((a, b) => a[0].localeCompare(b[0], 'fr'));
-  return { metiers, professionnels, hospitaliers, sansPosition, approches, telephones };
+  return { metiers, professionnels, hospitaliers, sansPosition, approches, telephones, corrigees: corrigees.size };
 }
 
 /** Les téléphones des centres de santé de l'annuaire, par numéro FINESS. */

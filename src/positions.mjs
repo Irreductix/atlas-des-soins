@@ -5,8 +5,8 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const propre = (s) => String(s || '').replace(/[;"\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-/** L'adresse d'une ligne de l'annuaire santé, telle qu'elle sert de clé. */
-export const cleAdresse = (l) => [l.coordonnees_voie, l.coordonnees_code_postal, l.coordonnees_ville].map(propre).join('|');
+/** L'adresse d'une ligne de l'annuaire santé, telle qu'elle sert de clé et se demande à l'IGN ; reconnue : voir communes.mjs. */
+export const cleAdresse = (l, reconnue) => [l.coordonnees_voie, l.coordonnees_code_postal, reconnue?.corrigee ? reconnue.nom : l.coordonnees_ville].map(propre).join('|');
 
 /** @returns {Map<string, [number, number] | null>} */
 export function lirePositions(chemin) {

@@ -5,14 +5,19 @@ import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 import { rangFamille } from './familles.mjs';
+import { voieLisible } from './noms.mjs';
 
-/** Lit un CSV « ; » ligne à ligne et rend des objets indexés par nom de colonne. Les champs entre guillemets sont gérés. */
+/** Lit un CSV ligne à ligne et rend des objets indexés par nom de colonne. Le séparateur se lit dans l'en-tête ; un champ entre guillemets peut tenir sur plusieurs lignes. */
 export async function* lireCsv(chemin) {
-  let colonnes = null;
+  let colonnes = null; let separateur = ';'; let debut = '';
   for await (const brute of createInterface({ input: createReadStream(chemin), crlfDelay: Infinity })) {
-    const ligne = colonnes ? brute : brute.replace(/^﻿/, '');
+    const ligne = debut ? debut + '\n' + brute : colonnes ? brute : brute.replace(/^\uFEFF/, '');
     if (!ligne) continue;
-    const champs = ligne.includes('"') ? decouper(ligne, ';') : ligne.split(';');
+    const guillemets = ligne.includes('"');
+    if (guillemets && ligne.split('"').length % 2 === 0) { debut = ligne; continue; }
+    debut = '';
+    if (!colonnes) separateur = ligne.includes(';') ? ';' : ',';
+    const champs = guillemets ? decouper(ligne, separateur) : ligne.split(separateur);
     if (!colonnes) { colonnes = champs; continue; }
     const objet = {};
     for (let i = 0; i < colonnes.length; i++) objet[colonnes[i]] = champs[i] ?? '';
@@ -120,7 +125,7 @@ export async function lireActivites(chemin) {
   return { soins: soinsOrdonnes, autorisations };
 }
 
-const adresseDe = (l) => [l.numero_voie, l.complement_voie, l.type_voie, l.libelle_voie].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || l.adresse_ligne_4 || l.lieu_dit || '';
+const adresseDe = (l) => [l.numero_voie, l.complement_voie, voieLisible(l.type_voie), l.libelle_voie].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim() || l.adresse_ligne_4 || l.lieu_dit || '';
 
 // Saint-Barthélemy et Saint-Martin ne sont plus des communes de la Guadeloupe depuis 2007, mais une partie du répertoire
 // les y rattache encore (anciens codes communes 97123 et 97127). Leur code postal, lui, ne trompe pas.
@@ -139,7 +144,7 @@ export function etablissementDeLigne(l, soins) {
   const place = l.latitude !== '' && l.longitude !== '' && latitude >= -60 && latitude <= 72 && longitude >= -180 && longitude <= 180;
   const e = {
     finess: l.finess_et, nom: l.nom_long || l.nom_court, nomCourt: l.nom_court, categorie: l.categorie, categorieLibelle: l.categorie_libelle, domaine: l.domaine,
-    secteur: l.secteur, adresse: adresseDe(l), codePostal: l.code_postal, commune: l.commune_acheminement, ...territoire(l),
+    secteur: l.secteur, adresse: adresseDe(l), codePostal: l.code_postal, commune: l.commune_acheminement, codeInsee: l.code_commune_insee, ...territoire(l),
     latitude: place ? latitude : null, longitude: place ? longitude : null, positionCalculee: l.latitude_longitude_origine === 'calcul',
     telephone: l.telephone, siret: l.siret, ouverture: l.date_ouverture, premiereAutorisation: l.date_premiere_autorisation,
     ej: l.ej_denomination, ejFiness: l.finess_ej, ejStatut: l.ej_statut_juridique_libelle, ght: l.ght_nom, ghtRole: l.ght_role,
@@ -149,8 +154,15 @@ export function etablissementDeLigne(l, soins) {
   return e;
 }
 
+/** Le strict nécessaire sur un établissement, ouvert ou fermé, pour suivre les ouvertures et fermetures. */
+export function existenceDeLigne(l) {
+  const place = l.latitude !== '' && l.longitude !== '';
+  return { finess: l.finess_et, nom: l.nom_long || l.nom_court, categorie: l.categorie, commune: l.commune_acheminement, codeInsee: l.code_commune_insee, departement: territoire(l).departement,
+    latitude: place ? Number(l.latitude) : null, longitude: place ? Number(l.longitude) : null, ouverture: l.date_ouverture, fermeture: l.date_fermeture || (l.etat === 'A' ? '' : '0000') };
+}
+
 // Colonnes du fichier d'un département, dans l'ordre des tableaux écrits.
-export const COLONNES_POINT = ['finess', 'nom', 'famille', 'categorieLibelle', 'secteur', 'adresse', 'codePostal', 'commune', 'latitude', 'longitude', 'telephone', 'ej', 'ejStatut', 'ght', 'ghtRole', 'soins', 'besoins', 'prix', 'prixAide', 'detail'];
+export const COLONNES_POINT = ['finess', 'nom', 'famille', 'categorieLibelle', 'secteur', 'adresse', 'codePostal', 'commune', 'latitude', 'longitude', 'telephone', 'ej', 'ejStatut', 'ght', 'ghtRole', 'soins', 'besoins', 'prix', 'prixAide', 'classe', 'acces', 'detail'];
 
 /** Tableau compact d'un établissement pour le fichier de son département. detail : 0 sans fiche, 1 avec, 2 avec une page en plus. */
 export function pointDe(e, detail) {

@@ -3,19 +3,28 @@
   'use strict';
 
   const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-  const SIGLES = /\b(Chr|Chu|Ch|Chs|Chi|Chic|Ehpad|Ssr|Smr|Had|Cmp|Cattp|Lbm|Ght|Sa|Sas|Udm|Amp|Dpn|Ime|Esat|Mas|Fam|Ssiad|Usld|Irm|Hdj|Aphp|Hcl|Ccas|Cias|Csapa|Cegidd|Selas|Selarl|Sel|Sarl|Snc|Scm)\b/g;
-  const PETITS = / (De|Du|Des|La|Le|Les|Et|En|Sur|Aux|Au|Pour|Par|Sous|À|A) /g;
+  const SIGLES = new RegExp('(?<![\\wÀ-ÿ])(' + ('Chr|Chu|Chru|Ghu|Ch|Chs|Chi|Chic|Chp|Chiva|Ehpad|Ehpa|Ssr|Smr|Had|Cmp|Cmpp|Cmpea|Cattp|Cattg|Lbm|Ght|Gcs|Gie|Sa|Sas|Sasu|Udm|Amp|Dpn|Ime|Iem|Itep|Ditep|Esat|Mas|Fam|Eam|Eanm|Ssiad|Usld|Irm|Hdj|Hj|Aphp|Aphm|Hcl|Ccas|Cias|Csapa|Caarud|Cegidd|Selas|Selarl|Sel|Sarl|Eurl|Snc|Scm|'
+    + 'Msp|Cds|Cms|Cpts|Saad|Saadf|Saa|Sad|Spasad|Savs|Samsah|Sessad|Camsp|Pmi|Cpmi|Mecs|Lhss|Act|Chrs|Cada|Fjt|Lva|Aemo|Uemo|Epsm|Emsp|Clic|Marpa|Mapa|Admr|Udaf|Apei|Adapei|Apajh|Apf|Cpam|Msa|Mgen|Btp|Sncf|Efs|Mdph|Cpef|Cpp|Iaf') + ')(?![\\wÀ-ÿ])', 'g');
+  const PETITS = / (De|Du|Des|La|Le|Les|Et|En|Sur|Aux|Au|Pour|Par|Sous|À|A)(?= )/g;
+  const LIES = /-(De|Du|Des|La|Le|Les|Et|En|Sur|Aux|Au|Sous|À)(?=-)/g;
+  const CHIFFRES_ROMAINS = / (Ii|Iii|Iv|Vii|Viii|Ix|Xi|Xii|Xiii|Xiv|Xvi|Xxiii)(?![\wÀ-ÿ])/g;
 
   function echapper(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   }
 
-  /** Le répertoire écrit les noms en capitales : on les rend lisibles sans toucher aux sigles. */
+  /** Le répertoire écrit les noms en capitales : on les rend lisibles sans toucher aux sigles. Un texte déjà en minuscules reste tel quel. */
   function titre(s) {
-    return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase()
+    const propre = String(s || '').replace(/\s+/g, ' ').trim(); const capitales = (propre.match(/[A-ZÀ-Þ]/g) || []).length;
+    if (capitales && capitales * 2 <= (propre.match(/[A-Za-zÀ-ÿ]/g) || []).length) return propre;
+    return propre.toLowerCase()
       .replace(/(^|[\s'\-(/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase())
       .replace(SIGLES, (m) => m.toUpperCase())
       .replace(PETITS, (m) => m.toLowerCase())
+      .replace(LIES, (m) => m.toLowerCase())
+      .replace(CHIFFRES_ROMAINS, (m) => m.toUpperCase())
+      .replace(/(?<![\wÀ-ÿ])(?:[A-Za-z]\.){2,}/g, (m) => m.toUpperCase())
+      .replace(/\bAp-Hp\b/g, 'AP-HP')
       .replace(/ (D|L)'/g, (m) => m.toLowerCase());
   }
 
@@ -116,7 +125,7 @@
    * ceux dont le nom ou la commune les porte passent d'abord, puis l'ordre des familles.
    */
   function chercher(fiches, saisie, maximum) {
-    const mots = simple(saisie).split(/\s+/).filter(Boolean);
+    const mots = simple(saisie).split(/[\s'-]+/).filter(Boolean);
     if (!mots.length) return [];
     const trouves = []; const premier = (f) => (f.cleNom.startsWith(mots[0]) ? 0 : 1);
     for (const f of fiches) {
@@ -165,13 +174,16 @@
 
   const PORTEE = 150; // au-delà, un établissement n'est plus « près de chez soi »
 
+  const MAL_SITUE = 3; // km ajoutés à une adresse que l'on n'a pas su placer : celles dont on est sûr passent avant
+
   /**
    * Les établissements les plus proches d'un point qui répondent à un besoin. Les départements se chargent de proche en
    * proche, jusqu'à être sûr qu'aucun de ceux qui restent ne peut en contenir un plus près.
-   * @param {object} o departements, charger(code), point, besoin, nombre ; rayon : tous ceux de ce rayon, au lieu d'un nombre
+   * @param {object} o departements, charger(code), point, besoin, nombre ; rayon : tous ceux de ce rayon, au lieu d'un nombre ;
+   *   garder(e) écarte ceux qui ne conviennent pas
    * @returns {Promise<{ e: object, km: number }[]>}
    */
-  async function autour({ departements, charger, point, besoin, nombre, rayon }) {
+  async function autour({ departements, charger, point, besoin, nombre, rayon, garder }) {
     const portee = rayon || PORTEE; const trouves = [];
     const ordre = departements.filter((d) => d.boite).map((d) => ({ code: d.code, km: kmEmprise(point.latitude, point.longitude, d.boite) })).filter((d) => d.km <= portee).sort((a, b) => a.km - b.km);
     while (ordre.length) {
@@ -179,8 +191,8 @@
       const lot = ordre.splice(0, Math.max(2, ordre.filter((d) => d.km === 0).length));
       for (const { etablissements } of await Promise.all(lot.map((d) => charger(d.code)))) {
         for (const e of etablissements) {
-          if (e.latitude === null || !e.besoins.includes(besoin)) continue;
-          const k = km(point.latitude, point.longitude, e.latitude, e.longitude); if (k <= portee) trouves.push({ e, km: k });
+          if (e.latitude === null || !e.besoins.includes(besoin) || (garder && !garder(e))) continue;
+          const k = km(point.latitude, point.longitude, e.latitude, e.longitude) + (e.approche ? MAL_SITUE : 0); if (k <= portee) trouves.push({ e, km: k });
         }
       }
     }
@@ -208,8 +220,18 @@
   function depuisLigne(c, l, code) {
     return { finess: l[c.finess], nom: l[c.nom], famille: l[c.famille], categorie: l[c.categorieLibelle], secteur: l[c.secteur], adresse: l[c.adresse], codePostal: l[c.codePostal], commune: l[c.commune],
       latitude: l[c.latitude], longitude: l[c.longitude], telephone: l[c.telephone], ej: l[c.ej], ejStatut: l[c.ejStatut], ght: l[c.ght], ghtRole: l[c.ghtRole],
-      soins: l[c.soins] ? l[c.soins].split(' ') : [], besoins: l[c.besoins] ? l[c.besoins].split(' ') : [], prix: l[c.prix] || null, prixAide: l[c.prixAide] === 1, detail: l[c.detail] > 0, page: l[c.detail] === 2, departement: code };
+      soins: l[c.soins] ? l[c.soins].split(' ') : [], besoins: l[c.besoins] ? l[c.besoins].split(' ') : [], prix: l[c.prix] || null, prixAide: l[c.prixAide] === 1, classe: l[c.classe] || '', acces: l[c.acces] || 0, detail: l[c.detail] > 0, page: l[c.detail] === 2, departement: code };
   }
 
-  global.AtlasOutils = { echapper, titre, commune, telephone, finess, date, nombre, note, periode, forme, ecart, simple, km, departementsVisibles, chercher, ecarter, mots, morceaux, chercherCommunes, kmEmprise, autour, PORTEE, distance, euros, itineraire, depuisLigne };
+  /** Les cabinets d'un métier dans un département : une entrée par adresse, avec ceux qui y exercent. */
+  function cabinets(lignes, metier, code) {
+    return lignes.map((l) => ({ latitude: l[0], longitude: l[1], adresse: l[2], codePostal: l[3], commune: l[4], approche: l[5] === 1, personnes: l[6].map((p) => ({ nom: p[0], telephone: p[1], secteur: p[2] })), besoins: [metier], departement: code }));
+  }
+
+  /** Les mêmes cabinets, réduits à ceux qui ne pratiquent pas de dépassement. */
+  function sansDepassement(lieux) {
+    return lieux.map((x) => Object.assign({}, x, { personnes: x.personnes.filter((p) => p.secteur === 1) })).filter((x) => x.personnes.length);
+  }
+
+  global.AtlasOutils = { echapper, titre, commune, telephone, finess, date, nombre, note, periode, forme, ecart, simple, km, departementsVisibles, chercher, ecarter, mots, morceaux, chercherCommunes, kmEmprise, autour, PORTEE, distance, euros, itineraire, depuisLigne, cabinets, sansDepassement };
 })(typeof window !== 'undefined' ? window : globalThis);

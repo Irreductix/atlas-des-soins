@@ -19,6 +19,8 @@
     esatis: ['e-Satis', 'Le questionnaire national envoyé aux patients par courriel après leur séjour.'],
     ehpad: ['EHPAD', 'Établissement d\'hébergement pour personnes âgées dépendantes : une maison de retraite médicalisée.'],
     gir: ['GIR', 'Le degré de perte d\'autonomie, de 1 (la plus forte) à 6 (personne autonome). Il détermine le tarif dépendance.'],
+    classe: ['Classe de qualité', 'Le résultat de l\'évaluation faite tous les cinq ans par un organisme indépendant, selon la méthode de la Haute Autorité de santé. A est la meilleure classe, D la moins bonne.'],
+    imperatif: ['Critère impératif', 'Une exigence qui touche aux droits ou à la sécurité des personnes : elle doit être pleinement respectée, et un plan d\'action est demandé sinon.'],
     aide: ['Aide sociale à l\'hébergement', 'L\'aide du département aux personnes âgées dont les revenus ne suffisent pas à payer l\'hébergement. Elle ne vaut que pour certaines places.'],
   };
 
@@ -56,6 +58,21 @@
       + ligne('Chambre seule, avec l\'aide sociale', p.aideSeule) + ligne('Chambre double, avec l\'aide sociale', p.aideDouble) + ligne('Séjour temporaire, chambre seule', p.tempSeule) + '</tbody></table>'
       + (dependance.length ? '<p class="sous-titre">Tarif dépendance, en plus</p><dl>' + dependance.map((x) => '<dt>' + x[0] + '</dt><dd class="chiffres">' + O.euros(x[1]) + ' par jour</dd>').join('') + '</dl>'
         + '<p class="legende-jauge">L\'allocation personnalisée d\'autonomie (APA) peut en prendre une partie en charge, selon la perte d\'autonomie et les revenus.</p>' : '') + '</section>';
+  }
+
+  /** L'évaluation d'un établissement social ou médico-social. */
+  function evaluation(v, mot) {
+    mot('classe'); mot('imperatif');
+    const [tenus, total] = v.imperatifs;
+    return '<section><h2>Évaluation de la qualité</h2><p class="chapeau">Faite sur place par un organisme indépendant, selon la méthode de la Haute Autorité de santé.' + (v.commune ? ' Cette évaluation porte sur plusieurs structures à la fois.' : '') + '</p>'
+      + '<div class="verdict"><span class="sceau">Classe ' + v.classe + '</span><small>sur une échelle de A à D' + (v.date ? ', évaluation du ' + O.date(v.date) : '') + '</small></div>'
+      + bloc('Note d\'ensemble', v.note, { france: v.france, precision: v.france != null ? 'comparée aux établissements de même catégorie' : '' })
+      + '<dl class="chapitres">' + v.chapitres.map((c) => '<dt>' + echapper(c[0]) + '</dt><dd class="chiffres">' + c[1].toFixed(1).replace('.', ',') + ' sur 4</dd>').join('') + (total ? '<dt>Critères impératifs</dt><dd class="chiffres">' + tenus + ' sur ' + total + ' au niveau attendu</dd>' : '') + '</dl></section>';
+  }
+
+  /** Ce qu'Acceslibre dit de l'accès : des couples [quoi, texte]. */
+  function acces(lignes) {
+    return '<section><h2>Venir avec un handicap</h2><p class="chapeau">Décrit par les contributeurs d\'Acceslibre, la base publique de l\'accessibilité. Appelez pour vérifier ce qui compte pour vous.</p><dl>' + lignes.map((l) => '<dt>' + echapper(l[0]) + '</dt><dd>' + echapper(majuscule(l[1])) + '</dd>').join('') + '</dl></section>';
   }
 
   function qualite(q, mot) {
@@ -130,12 +147,13 @@
     if (e.ej) mot('ej');
 
     let gauche = '<section><h2>Identité et coordonnées</h2><dl><dt>Adresse</dt><dd>' + adresse(e) + '</dd>'
-      + (e.telephone ? '<dt>Téléphone</dt><dd class="chiffres">' + appeler(e) + '</dd>' : '') + '<dt>Numéro FINESS</dt><dd class="chiffres">' + O.finess(e.finess) + '</dd>'
+      + (e.telephone ? '<dt>Téléphone</dt><dd><span class="chiffres">' + appeler(e) + '</span>' + (detail && detail.telephoneAmeli ? '<br>d\'après l\'annuaire de l\'Assurance maladie' : '') + '</dd>' : '') + '<dt>Numéro FINESS</dt><dd class="chiffres">' + O.finess(e.finess) + '</dd>'
       + (detail && detail.siret ? '<dt>SIRET</dt><dd class="chiffres">' + echapper(detail.siret) + '</dd>' : '')
       + (e.ej ? '<dt>Entité juridique</dt><dd>' + echapper(titre(e.ej)) + (detail && detail.ejFiness ? ' <span class="chiffres">(FINESS ' + O.finess(detail.ejFiness) + ')</span>' : '') + (e.ejStatut ? '<br>' + echapper(e.ejStatut) : '') + '</dd>' : '')
       + (detail && detail.ouverture ? '<dt>Ouverture</dt><dd>' + O.date(detail.ouverture) + '</dd>' : '')
       + (e.ght ? '<dt>Groupement</dt><dd>GHT ' + echapper(e.ght) + (e.ghtRole === 'S' ? ', dont il est l\'établissement support' : '') + '</dd>' : '')
       + (e.latitude === null ? '<dt>Position</dt><dd>absente du répertoire</dd>' : detail && detail.positionCalculee ? '<dt>Position</dt><dd>calculée d\'après les coordonnées du répertoire</dd>' : '') + '</dl></section>';
+    if (detail && detail.acces) gauche += acces(detail.acces);
     if (soins.length) gauche += '<section><h2>Activités de soins</h2><p class="chapeau">Les grandes activités réellement exercées sur ce site, d\'après ses autorisations en vigueur.</p><p>' + echapper(majuscule(soins.join(', '))) + '.</p></section>';
     if (detail && detail.autorisations) {
       const desSoins = detail.autorisations.filter((g) => g.genre === 'soins'); const autres = detail.autorisations.filter((g) => g.genre !== 'soins');
@@ -148,7 +166,7 @@
     if (detail && detail.rattaches) gauche += '<section><h2>Structures rattachées</h2><p class="chapeau">Les structures en activité que le répertoire rattache à ce site.</p><ul class="simple">' + detail.rattaches.map((r) => '<li>' + lien(r.departement + '/' + r.finess, echapper(titre(r.nom))) + ' <small>· ' + echapper(titre(r.commune)) + '</small></li>').join('') + '</ul></section>';
     if (o.voisins.length) gauche += '<section><h2>Établissements de soins les plus proches</h2><p class="chapeau">Dans le même département.</p><ul class="simple">' + o.voisins.map(({ x, km }) => '<li>' + lien(x.departement + '/' + x.finess, echapper(titre(x.nom))) + ' <small>· ' + km.toFixed(1).replace('.', ',') + ' km · ' + echapper(x.soins.map((s) => france.soins[s] || s).join(', ')) + '</small></li>').join('') + '</ul></section>';
 
-    const droite = (detail && detail.prix ? tarifs(detail.prix, mot) : '') + (detail && detail.qualite ? qualite(detail.qualite, mot) : '');
+    const droite = (detail && detail.prix ? tarifs(detail.prix, mot) : '') + (detail && detail.evaluation ? evaluation(detail.evaluation, mot) : '') + (detail && detail.qualite ? qualite(detail.qualite, mot) : '');
     const lexique = Object.keys(GLOSSAIRE).filter((c) => mots.has(c));
     if (lexique.length) gauche += '<section><h2>Les mots de cette fiche</h2><dl class="lexique">' + lexique.map((c) => '<dt>' + GLOSSAIRE[c][0] + '</dt><dd>' + GLOSSAIRE[c][1] + '</dd>').join('') + '</dl></section>';
 
@@ -158,7 +176,7 @@
       + '<button type="button" data-partager="' + echapper(lienPublic(e)) + '" data-titre="' + echapper(titre(e.nom)) + '">Partager</button>' + (o.gestes || '') + '<button type="button" class="imprimer" data-imprimer="1">Imprimer</button></p></div>'
       + '<div class="corps' + (droite ? '' : ' seule') + '"><div class="col">' + gauche + '</div>' + (droite ? '<div class="col">' + droite + '</div>' : '') + '</div>'
       + '<div class="pied">Sources : répertoire FINESS, Agence du numérique en santé, instantané du ' + O.date(france.instantane) + (detail && detail.maj ? ' (fiche mise à jour par la source le ' + O.date(detail.maj) + ')' : '') + '.'
-      + (detail && detail.prix ? ' Prix : Caisse nationale de solidarité pour l\'autonomie.' : '') + (detail && detail.qualite ? ' Activité, certification, satisfaction et indicateurs : base sur la qualité et la sécurité des soins, Haute Autorité de santé.' : '')
+      + (detail && detail.prix ? ' Prix : Caisse nationale de solidarité pour l\'autonomie.' : '') + (detail && detail.evaluation ? ' Évaluation : Haute Autorité de santé.' : '') + (detail && detail.acces ? ' Accès : Acceslibre.' : '') + (detail && detail.qualite ? ' Activité, certification, satisfaction et indicateurs : base sur la qualité et la sécurité des soins, Haute Autorité de santé.' : '')
       + (logo ? ' Logo : ' + (logo.licence ? echapper(logo.auteur) + ', ' + echapper(logo.licence) + ', <a href="' + echapper(logo.source) + '">Wikimedia Commons</a>.' : 'propriété de l\'établissement, relevé sur son <a href="' + echapper(logo.source) + '">site officiel</a>.') : '') + ' Les intitulés sont ceux des sources. <a href="' + (racine || './') + '#a-propos">En savoir plus</a></div>';
   }
 
@@ -168,12 +186,14 @@
 
   /** Les lignes où au moins un établissement a une valeur : [intitulé, valeur de chacun]. */
   function lignesComparees(liste, france) {
-    const q = (x) => (x.detail && x.detail.qualite) || {}; const p = (x) => (x.detail && x.detail.prix) || {}; const m = (x) => (q(x).activite && q(x).activite.maternite) || {};
+    const q = (x) => (x.detail && x.detail.qualite) || {}; const v = (x) => (x.detail && x.detail.evaluation) || {}; const entree = (x, quoi) => echapper(majuscule(((x.detail && x.detail.acces) || []).filter((l) => l[0] === quoi).map((l) => l[1]).join(''))); const p = (x) => (x.detail && x.detail.prix) || {}; const m = (x) => (q(x).activite && q(x).activite.maternite) || {};
     const ensemble = (x, rang) => { const l = q(x).activite && q(x).activite.lignes.find((y) => y[0] === 'Ensemble'); return l ? O.nombre(l[rang]) : ''; };
     const lignes = [
       ['Type', (x) => echapper(x.e.categorie)], ['Adresse', (x) => adresse(x.e)], ['Téléphone', (x) => (x.e.telephone ? appeler(x.e) : '')], ['Secteur', (x) => echapper(majuscule(x.e.secteur || ''))],
       ['Activités de soins', (x) => echapper(majuscule(x.e.soins.map((s) => france.soins[s] || s).join(', ')))],
       ['Chambre seule, par jour', (x) => O.euros(p(x).seule)], ['Chambre double, par jour', (x) => O.euros(p(x).double)], ['Chambre seule avec l\'aide sociale, par jour', (x) => O.euros(p(x).aideSeule)], ['Tarif dépendance GIR 5 et 6, par jour', (x) => O.euros(p(x).gir56)],
+      ['Évaluation de la qualité', (x) => (v(x).classe ? '<b>Classe ' + v(x).classe + '</b><small>' + [O.note(v(x).note) + ' / 100', O.date(v(x).date)].filter(Boolean).join(', ') + '</small>' : '')], ['Critères impératifs tenus', (x) => (v(x).imperatifs && v(x).imperatifs[1] ? v(x).imperatifs.join(' sur ') : '')],
+      ['Entrée', (x) => entree(x, 'Entrée')], ['Stationnement adapté', (x) => entree(x, 'Stationnement adapté')], ['Toilettes adaptées', (x) => entree(x, 'Toilettes adaptées')],
       ['Lits', (x) => ensemble(x, 1)], ['Places de jour', (x) => ensemble(x, 2)], ['Séjours complets par an', (x) => ensemble(x, 3)], ['Séjours de moins d\'un jour par an', (x) => ensemble(x, 4)],
       ['Type de maternité', (x) => (m(x).type ? 'Type ' + echapper(m(x).type) : '')], ['Accouchements par an', (x) => O.nombre(m(x).accouchements)], ['Part de césariennes', (x) => (m(x).cesariennes ? Math.round(100 * m(x).cesariennes / m(x).accouchements) + ' %' : '')],
       ['Certification', (x) => { const c = q(x).certification; return c ? '<b>' + echapper(c.decision) + '</b><small>' + [O.date(c.date), c.referentiel && 'version ' + echapper(c.referentiel)].filter(Boolean).join(', ') + '</small>' : ''; }],
@@ -191,7 +211,7 @@
       + '<p class="gestes"><button type="button" data-partager="' + echapper(SITE + '#comparer/' + liste.map((x) => x.e.departement + '-' + x.e.finess).join('/')) + '" data-titre="Comparaison">Partager</button><button type="button" class="imprimer" data-imprimer="1">Imprimer</button></p></div>'
       + '<div class="corps comparaison"><table style="--n:' + liste.length + '"><thead><tr><td></td>' + liste.map((x) => '<th scope="col"><button type="button" class="nom" data-voir="' + reference(x) + '">' + echapper(titre(x.e.nom)) + '</button><button type="button" class="retirer" data-retirer="' + reference(x) + '" aria-label="Retirer ' + echapper(titre(x.e.nom)) + '">Retirer</button></th>').join('') + '</tr></thead><tbody>'
       + lignesComparees(liste, france).map(([nom, valeurs]) => '<tr><th scope="row">' + echapper(nom) + '</th>' + valeurs.map((v) => '<td>' + (v || '<span class="absent">non publié</span>') + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'
-      + '<div class="pied">Sources : répertoire FINESS, Haute Autorité de santé, Caisse nationale de solidarité pour l\'autonomie. « Non publié » veut dire que la source ne donne rien, ou que la rubrique ne concerne pas cet établissement. <a href="./#a-propos">En savoir plus</a></div>';
+      + '<div class="pied">Sources : répertoire FINESS, Haute Autorité de santé, Caisse nationale de solidarité pour l\'autonomie, Acceslibre. « Non publié » veut dire que la source ne donne rien, ou que la rubrique ne concerne pas cet établissement. <a href="./#a-propos">En savoir plus</a></div>';
   }
 
   /** Adapte les liens d'itinéraire à l'appareil : application de cartes du téléphone, ou OpenStreetMap. */
@@ -213,5 +233,5 @@
     });
   }
 
-  global.AtlasFiche = { ecrire, comparer, lignesComparees, voisins, appeler, chemin, lienPublic, adapter, brancher, adresse, ALERTES, GLOSSAIRE, SITE };
+  global.AtlasFiche = { majuscule, ecrire, comparer, lignesComparees, voisins, appeler, chemin, lienPublic, adapter, brancher, adresse, ALERTES, GLOSSAIRE, SITE };
 })(typeof window !== 'undefined' ? window : globalThis);

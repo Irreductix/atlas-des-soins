@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const O = window.AtlasOutils; const F = window.AtlasFiche;
-  const { echapper, titre } = O;
+  const { echapper, titre } = O; const { lire, proposer, morceau, lieuDe, texteCommune, retrouver, SECTEURS, chargerCabinets } = window.AtlasCommun;
   const $ = (id) => document.getElementById(id);
   // Une teinte franche par famille, choisies pour se distinguer entre elles sur le fond sombre : or, ivoire, violet, bleu, turquoise, vert, orange, rose, puis deux gris pour le reste.
   const COULEURS = ['#f2ae12', '#f5f0e1', '#a98bff', '#4da3ff', '#3fd0d4', '#35c46a', '#ff9455', '#f06fb0', '#9aa0ab', '#63666e'];
@@ -17,14 +17,13 @@
   let choisi = null;
   let pres = null; // la recherche « près de chez moi » affichée : { besoin, lieu, trouves, montres, tri, rayon, fini }
 
-  const lire = async (chemin) => { const r = await fetch(chemin); if (!r.ok) throw new Error(chemin + ' : ' + r.status); return r.json(); };
 
   const carte = L.map('carte', { zoomControl: false, preferCanvas: true, minZoom: 3 }).setView([46.6, 2.4], 6);
   L.control.zoom({ position: 'bottomright' }).addTo(carte);
   // Le Plan IGN porte ses noms de lieux dans l'image. De loin, on affiche les images du niveau de zoom précédent,
   // agrandies : seules les villes importantes y sont nommées. De près, les images normales, avec tous les noms.
   const PLAN = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
-  const SOURCES = 'Fond de carte : Plan IGN, <a href="https://geoservices.ign.fr/">IGN</a> · Données : FINESS (ANS), HAS';
+  const SOURCES = 'Fond de carte : Plan IGN, <a href="https://geoservices.ign.fr/">IGN</a> · Données : FINESS, HAS, Ameli';
   L.tileLayer(PLAN, { minZoom: 3, maxZoom: 12, tileSize: 512, zoomOffset: -1, className: 'fond', attribution: SOURCES }).addTo(carte);
   L.tileLayer(PLAN, { minZoom: 13, maxZoom: 18, className: 'fond', attribution: SOURCES }).addTo(carte);
   const coucheBulles = L.layerGroup().addTo(carte);
@@ -175,21 +174,24 @@
   }
 
   function propos() {
-    montrer('<div class="entete"><p class="genre">À propos</p><h1 id="nom">L\'atlas des soins</h1><p class="resume">Trouver un établissement de santé, social ou médico-social près de chez soi, et savoir ce qu\'il fait. Un outil libre du collectif Irréductix.</p></div><div class="corps">'
+    montrer('<div class="entete"><p class="genre">À propos</p><h1 id="nom">L\'atlas des soins</h1><p class="resume">Trouver un établissement de santé, social ou médico-social près de chez soi, et savoir ce qu\'il fait. Un outil libre du collectif Irréductix.</p>' + (installation ? '<p class="gestes"><button type="button" class="fort" data-installer="1">Installer sur cet appareil</button></p>' : '') + '</div><div class="corps">'
       + '<section><h2>D\'où viennent les données</h2><ul><li><b>Les établissements, leurs autorisations et leur position</b> : répertoire FINESS, publié par l\'Agence du numérique en santé sous Licence Ouverte 2.0, converti par <a href="https://github.com/Irreductix/referentiels-sante">referentiels-sante</a>. Instantané du ' + O.date(france.instantane) + '.</li>'
       + '<li><b>L\'activité, la certification, la satisfaction des patients et les indicateurs de qualité</b> : base sur la qualité et la sécurité des soins de la Haute Autorité de santé, sous Licence Ouverte 2.0.</li>'
-      + '<li><b>Les prix des EHPAD</b> : déclarés chaque année par les établissements à la Caisse nationale de solidarité pour l\'autonomie, qui les publie tels quels. Les montants manifestement faux (un centime, par exemple) sont écartés.</li><li><b>Les communes</b> : Géoplateforme et Insee, par <a href="https://geo.api.gouv.fr/">geo.api.gouv.fr</a>, sous Licence Ouverte 2.0.</li><li><b>Le fond de carte</b> : Plan IGN, Institut national de l\'information géographique et forestière.</li>'
+      + '<li><b>Les médecins et soignants en cabinet</b>, et une partie des téléphones des pharmacies et laboratoires : annuaire santé de l\'Assurance maladie, sous Licence Ouverte 2.0. Leurs adresses sont placées sur la carte par le service de géocodage de l\'IGN.</li><li><b>La qualité des EHPAD et des structures sociales et médico-sociales</b> : évaluations publiées par la Haute Autorité de santé, sous Licence Ouverte 2.0.</li><li><b>L\'accès avec un handicap</b> : <a href="https://acceslibre.beta.gouv.fr/">Acceslibre</a>, base publique alimentée par ses contributeurs, sous Licence Ouverte 2.0.</li>'
+      + '<li><b>Les prix des EHPAD</b> : déclarés chaque année par les établissements à la Caisse nationale de solidarité pour l\'autonomie, qui les publie tels quels. Les montants manifestement faux (un centime, par exemple) sont écartés.</li><li><b>Les communes</b> : Géoplateforme et Insee, par <a href="https://geo.api.gouv.fr/">geo.api.gouv.fr</a>, sous Licence Ouverte 2.0.</li><li><b>Les maternités arrêtées</b> : liste annuelle de la DREES, sous Licence Ouverte 2.0.</li><li><b>Le fond de carte</b> : Plan IGN, Institut national de l\'information géographique et forestière.</li>'
       + '<li><b>Les logos</b> : sites officiels des établissements, et Wikimedia Commons quand une version libre y existe ; la fiche indique la source. Ils restent la propriété de leurs établissements et ne servent ici qu\'à les reconnaître ; l\'atlas n\'est ni édité ni approuvé par eux. Pour en corriger ou en faire retirer un, écrivez à <a href="mailto:contact@irreductix.fr">contact@irreductix.fr</a>.</li></ul></section>'
       + '<section><h2>Ce qu\'il faut savoir</h2><ul><li>L\'atlas ne connaît ni les horaires, ni les gardes, ni les délais de rendez-vous. Appelez avant de vous déplacer.</li>'
-      + '<li>Les médecins, dentistes, infirmiers et sages-femmes installés en cabinet ne sont pas dans le répertoire FINESS : l\'<a href="https://annuairesante.ameli.fr/">annuaire de l\'Assurance maladie</a> les donne.</li>'
+      + '<li>Les professionnels en cabinet sont ceux de l\'annuaire de l\'Assurance maladie. Il ne dit pas s\'ils prennent de nouveaux patients, et quelques départs y restent un temps. Leurs tarifs exacts sont sur l\'<a href="https://annuairesante.ameli.fr/">annuaire en ligne</a>.</li><li>Une classe de qualité se lit avec la date de son évaluation, et l\'absence de classe veut seulement dire que l\'évaluation n\'est pas encore publiée.</li><li>L\'accès n\'est décrit que pour ' + O.nombre(france.acces) + ' établissements. Pour les autres, l\'atlas ne sait pas : demandez par téléphone.</li>'
       + '<li>Les distances sont comptées à vol d\'oiseau, depuis le centre de la commune choisie ou depuis votre position.</li><li>L\'atlas recopie les sources sans les corriger. Une erreur vue ici vient presque toujours du répertoire : c\'est à l\'établissement ou à son agence régionale de santé de la faire rectifier.</li>'
       + '<li>Une note ne résume pas un établissement. Les indicateurs se lisent avec leur moyenne nationale, et un petit nombre de réponses rend une note de satisfaction fragile.</li>'
       + '<li>Quand le répertoire ne donne pas la latitude et la longitude d\'une adresse mais seulement ses coordonnées planes, la position est calculée ; la fiche le dit.</li>'
       + '<li>' + O.nombre(france.sansPosition) + ' établissements n\'ont aucune position dans le répertoire : ils se trouvent par la recherche de leur département, pas sur la carte.</li>'
       + '<li>La Polynésie française et la Nouvelle-Calédonie ne figurent pas dans le répertoire FINESS.</li></ul></section>'
-      + '<section><h2>Vie privée</h2><p>La page ne dépose aucun cookie et n\'envoie rien : les données sont des fichiers que votre navigateur télécharge, et la recherche se fait sur votre appareil. « Autour de moi » demande votre position au navigateur ; elle ne quitte pas l\'appareil et n\'est pas gardée. Les images du fond de carte sont demandées à l\'IGN. Le bouton « Itinéraire » ouvre votre application de cartes, ou OpenStreetMap sur ordinateur : elle reçoit l\'adresse de l\'établissement, pas la vôtre.</p></section>'
+      + '<section><h2>Sur votre téléphone</h2><p>L\'atlas s\'installe comme une application : sur Android, menu du navigateur puis « Ajouter à l\'écran d\'accueil » ; sur iPhone, bouton Partager puis « Sur l\'écran d\'accueil ». Une fois installé, il garde sur l\'appareil ce que vous avez consulté, pour le retrouver sans réseau : les listes et les fiches, pas le fond de carte.</p>' + (garde ? '<p><button type="button" class="touche" data-effacer="1">Effacer ce qui est gardé</button></p>' : '') + '</section>'
+      + '<section><h2>Vie privée</h2><p>La page ne dépose aucun cookie et n\'envoie rien : les données sont des fichiers que votre navigateur télécharge, et la recherche se fait sur votre appareil. « Autour de moi » demande votre position au navigateur ; elle ne quitte pas l\'appareil et n\'est pas gardée. Les images du fond de carte sont demandées à l\'IGN. Le bouton « Itinéraire » ouvre votre application de cartes, ou OpenStreetMap sur ordinateur : elle reçoit l\'adresse de l\'établissement, pas la vôtre. Rien n\'est gardé pour le hors réseau tant que l\'atlas n\'est pas installé.</p></section>'
+      + '<section><h2>Vous exercez en cabinet</h2><p>L\'atlas ne reprend que les coordonnées professionnelles que l\'Assurance maladie rend publiques : nom, adresse, téléphone, secteur. Aucune page n\'est consacrée à un professionnel, et les moteurs de recherche sont priés de ne pas lire ces données. Pour corriger, demandez à votre caisse ou passez par votre compte ameli pro ; pour ne plus figurer ici, écrivez à <a href="mailto:contact@irreductix.fr">contact@irreductix.fr</a>.</p></section>'
       + '<section><h2>Participer</h2><p>Le code est libre (licence MIT) : <a href="https://github.com/Irreductix/atlas-des-soins">github.com/Irreductix/atlas-des-soins</a>. Une donnée mal présentée, une rubrique qui manque : écrivez à <a href="mailto:contact@irreductix.fr">contact@irreductix.fr</a> ou ouvrez un ticket.</p></section>'
-      + '</div><div class="pied">Données mises à jour le ' + O.date(france.genere) + '. <a href="departements.html">Les établissements par département</a></div>', 'propos', 'À propos', '#a-propos');
+      + '</div><div class="pied">Données mises à jour le ' + O.date(france.genere) + '. <a href="departements.html">Les établissements par département</a> · <a href="mouvements.html">Ce qui a ouvert ou fermé</a> · <a href="maternites.html">Les maternités arrêtées</a></div>', 'propos', 'À propos', '#a-propos');
   }
 
   $('fiche').addEventListener('click', (e) => {
@@ -198,6 +200,8 @@
     else if (b.dataset.voir) voir(b.dataset.voir, true);
     else if (b.dataset.comparer) { basculer(choisi); b.outerHTML = boutonComparer(choisi); const suite = $('fiche').querySelector('[data-comparer]'); if (suite) suite.focus(); }
     else if (b.dataset.comparaison) montrerComparaison();
+    else if (b.dataset.installer) installer();
+    else if (b.dataset.effacer) effacer(b);
     else if (b.dataset.retirer) { compares.delete(b.dataset.retirer); panier(); if (compares.size > 1) montrerComparaison(); else fermer(); }
   });
   F.brancher($('fiche'));
@@ -212,60 +216,12 @@
     else if (/^[0-9AB]{2,3}\/\d{9}$/.test(h)) voir(h, true);
   }
 
-  // ---- Champs à propositions ----
-
-  /**
-   * Branche un champ sur une liste de propositions. source(saisie) rend des { html, choisir } ou null s'il n'y a rien à montrer.
-   */
-  function proposer(champ, liste, source, rien) {
-    let propositions = []; let rang = -1; let attente = null;
-    const fermerListe = () => { liste.hidden = true; champ.setAttribute('aria-expanded', 'false'); champ.removeAttribute('aria-activedescendant'); };
-    const marquer = () => {
-      [...liste.children].forEach((li, i) => { if (propositions[i]) li.setAttribute('aria-selected', String(i === rang)); });
-      if (propositions[rang]) { champ.setAttribute('aria-activedescendant', liste.children[rang].id); liste.children[rang].scrollIntoView({ block: 'nearest' }); }
-    };
-    const choisir = (i) => { const p = propositions[i]; fermerListe(); propositions = []; if (p) p.choisir(); };
-    async function chercher() {
-      const saisie = champ.value; let trouvees = null;
-      if (O.simple(saisie).trim()) { try { trouvees = await source(saisie); } catch (erreur) { trouvees = null; } }
-      if (champ.value !== saisie || document.activeElement !== champ) return;
-      propositions = trouvees || []; rang = propositions.length ? 0 : -1;
-      if (!trouvees) { fermerListe(); return; }
-      liste.innerHTML = propositions.length ? propositions.map((p, i) => '<li role="option" id="' + liste.id + '-' + i + '">' + p.html + '</li>').join('') : '<li class="rien">' + rien + '</li>';
-      liste.hidden = false; champ.setAttribute('aria-expanded', 'true'); marquer();
-    }
-    champ.addEventListener('input', () => { clearTimeout(attente); attente = setTimeout(chercher, 120); });
-    champ.addEventListener('focus', chercher);
-    champ.addEventListener('keydown', async (e) => {
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && propositions.length) { e.preventDefault(); rang = (rang + (e.key === 'ArrowDown' ? 1 : -1) + propositions.length) % propositions.length; marquer(); }
-      else if (e.key === 'Enter') { e.preventDefault(); clearTimeout(attente); if (liste.hidden || !propositions.length) await chercher(); if (propositions.length) choisir(rang); }
-      else if (e.key === 'Escape' && !liste.hidden) { fermerListe(); e.stopPropagation(); }
-    });
-    champ.addEventListener('blur', () => setTimeout(fermerListe, 150));
-    liste.addEventListener('mousedown', (e) => { const li = e.target.closest('li[role=option]'); if (li) { e.preventDefault(); choisir([...liste.children].indexOf(li)); } });
-  }
-
-  const morceaux = new Map();
-  /** Un fichier d'index découpé par premières lettres ; vide s'il n'existe pas. */
-  function morceau(dossier, cle) {
-    const chemin = 'donnees/' + dossier + '/' + cle + '.json';
-    if (!morceaux.has(chemin)) morceaux.set(chemin, fetch(chemin).then((r) => (r.ok ? r.json() : r.status === 404 ? [] : Promise.reject(new Error(chemin)))).catch((erreur) => { morceaux.delete(chemin); throw erreur; }));
-    return morceaux.get(chemin);
-  }
-
-  async function communesPour(saisie, maximum) {
-    if (!france.communes) return [];
-    const cle = O.morceaux(saisie)[0];
-    return cle ? O.chercherCommunes(await morceau('communes', cle), saisie, maximum) : [];
-  }
-  const lieuDe = (c, code) => ({ nom: c[0], code: code || c[1].split(' ')[0], latitude: c[2], longitude: c[3], departement: c[4] });
-  const texteCommune = (c, suite) => '<span class="texte"><b>' + echapper(c[0]) + '</b><small>' + echapper(c[1].split(' ').length > 3 ? c[4] : c[1].split(' ').join(', ')) + (suite || '') + '</small></span>';
-
   // ---- Recherche par nom ----
 
+  const communesPour = (saisie, maximum) => (france.communes ? window.AtlasCommun.communesPour(saisie, maximum) : []);
   const champ = $('recherche');
   const preparer = (nom, commune, extra) => ({ cle: O.simple(nom + ' ' + commune + ' ' + (extra || '')), cleNom: O.simple(nom + ' ' + commune) });
-  const ligneDe = (l, rang) => Object.assign({ reference: l[3] + '/' + l[0], nom: l[1], commune: l[2], famille: l[4], rang: rang + l[4], sousTitre: france.familles[l[4]].nom }, preparer(l[1], l[2], l[0]));
+  const ligneDe = (l, rang) => Object.assign({ reference: l[3] + '/' + l[0], nom: l[1], commune: l[2], famille: l[4], rang: rang + l[4], sousTitre: france.familles[l[4]].nom }, preparer(l[1], l[2], l[0] + ' ' + (l[5] || '')));
   async function indexNational() {
     if (!recherche) recherche = lire('donnees/recherche.json').then((lignes) => lignes.map((l) => ligneDe(l, 0))).catch((erreur) => { recherche = null; throw erreur; });
     return recherche;
@@ -299,9 +255,19 @@
 
   // ---- Près de chez moi ----
 
-  const PAS = 10; const RAYON_PRIX = 30;
+  const PAS = 10; const RAYON_TRI = 30; const MONTRES = 4; // professionnels nommés d'emblée à une adresse
   let lieu = null; let demande = 0; let plaquesTrouvees = [];
   const besoinDe = (cle) => france.besoins.find((b) => b.cle === cle);
+
+  /** Les façons de classer ou de trier un besoin : seulement celles que les données permettent. */
+  const TRIS = {
+    prix: { si: (b) => b.cle === 'ehpad' && france.prix, nom: 'Les moins chers à moins de ' + RAYON_TRI + ' km', rayon: RAYON_TRI, garder: (e) => e.prix, ordre: (a, b) => a.e.prix - b.e.prix, bilan: (n) => (n === 1 ? 'Un seul établissement dont le prix est connu' : n + ' établissements dont le prix est connu') + ' à moins de ' + RAYON_TRI + ' km, les moins chers d\'abord.' },
+    classe: { si: (b) => b.classes, nom: 'Les mieux évalués à moins de ' + RAYON_TRI + ' km', rayon: RAYON_TRI, garder: (e) => e.classe, ordre: (a, b) => a.e.classe.localeCompare(b.e.classe), bilan: (n) => (n === 1 ? 'Un seul établissement évalué' : n + ' établissements évalués') + ' à moins de ' + RAYON_TRI + ' km, de la classe A à la classe D. Les autres ne le sont pas encore.' },
+    acces: { si: (b) => b.acces, nom: 'Entrée signalée sans marche', garder: (e) => e.acces === 1, bilan: () => 'Les plus proches dont l\'entrée est signalée sans marche sur Acceslibre. D\'autres peuvent l\'être sans y figurer.' },
+    secteur: { si: (b) => b.secteurs, nom: 'Sans dépassement (secteur 1)', bilan: () => 'Les plus proches en secteur 1 : pas de dépassement d\'honoraires, sauf demande particulière de votre part.' },
+  };
+
+  const nomDuLieu = (e) => (e.personnes ? (e.personnes.length === 1 ? e.personnes[0].nom : e.adresse || e.commune) : titre(e.nom));
 
   /** Passe d'un onglet à l'autre. Sur téléphone, le panneau s'ouvre et se referme en touchant ses onglets. */
   function onglet(nom, ouvert) {
@@ -325,7 +291,7 @@
     $('tri').addEventListener('change', () => chercherAutour());
     $('plus').addEventListener('click', async () => { const premier = pres.montres; await chercherAutour(pres.montres + PAS); const suite = $('trouves').children[premier]; if (suite) suite.querySelector('button').focus(); });
     $('trouves').addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return;
+      const b = e.target.closest('button'); if (!b || !b.closest('li')) return;
       const e1 = pres.trouves[Number(b.closest('li').dataset.rang)].e;
       if (b.dataset.voir) ouvrir(e1); else if (b.dataset.comparer) basculer(e1);
     });
@@ -346,48 +312,96 @@
   const adressePres = () => (pres && !pres.lieu.ici ? '#autour/' + pres.besoin.cle + '/' + pres.lieu.code + '/' + encodeURIComponent(pres.lieu.nom) : '');
 
   async function reprendre([cle, code, nom]) {
-    if (!besoinDe(cle) || !/^\d{5}$/.test(code || '')) return;
-    const c = O.chercherCommunes(await morceau('communes', code.slice(0, 2)).catch(() => []), code, 200).find((x) => !nom || x[0] === nom);
-    if (!c) return;
-    $('besoin').value = cle; onglet('trouver', true); choisirLieu(lieuDe(c, code));
+    const c = besoinDe(cle) && await retrouver(code, nom); if (!c) return;
+    $('besoin').value = cle; onglet('trouver', true); choisirLieu(c);
+  }
+
+  /** Retire la liste et ses repères ; message dit pourquoi. */
+  function vider(message) {
+    pres = null; coucheTrouves.clearLayers(); $('trouves').innerHTML = ''; $('plus').hidden = true; $('feuille').hidden = true; $('bilan').textContent = message;
+    if (carte.getZoom() < ZOOM_POINTS) bulles(); rafraichir();
+  }
+
+  const PROCHE = 20; const ARRETS = 3; // km ; maternités arrêtées citées au plus
+  let naissances = null;
+  /** Le relevé des maternités qui se sont arrêtées ; null s'il manque. */
+  function lireNaissances() {
+    if (!naissances) naissances = (france.maternites ? lire('donnees/maternites.json') : Promise.resolve(null)).catch(() => { naissances = null; return null; });
+    return naissances;
+  }
+
+  /** Celles qui se sont arrêtées près d'un lieu, dites avant la liste : on évite d'aller vers une porte close. */
+  function direArrets(releve, point) {
+    const pres1 = releve.fermees.filter((m) => m.latitude !== null).map((m) => ({ m, km: O.km(point.latitude, point.longitude, m.latitude, m.longitude) })).filter((x) => x.km <= PROCHE).sort((x, y) => x.km - y.km);
+    if (!pres1.length) return '';
+    return '<p>' + (pres1.length > 1 ? 'Ces maternités proches ne font plus d\'accouchements' : 'Cette maternité proche ne fait plus d\'accouchements') + ' : ' + pres1.slice(0, ARRETS).map(({ m }) => '<b>' + echapper(m.nom) + '</b>, à ' + echapper(m.commune) + ', depuis ' + m.annee).join(' ; ') + (pres1.length > ARRETS ? ', et ' + (pres1.length - ARRETS) + ' de plus' : '') + '. <a href="maternites.html">Voir la liste</a></p>';
   }
 
   async function chercherAutour(montres) {
     const cle = $('besoin').value; const besoin = cle && besoinDe(cle); const point = lieu; const tour = ++demande;
     $('consigne').innerHTML = besoin ? (besoin.alerte ? '<p class="alerte">' + F.ALERTES[besoin.alerte] + '</p>' : '') + (besoin.note ? '<p>' + echapper(besoin.note) + '</p>' : '') : '';
-    $('choix-tri').hidden = cle !== 'ehpad' || !lieu || !france.prix;
+    const tris = besoin ? Object.keys(TRIS).filter((t) => TRIS[t].si(besoin)) : []; const choix = tris.includes($('tri').value) ? $('tri').value : '';
+    $('tri').innerHTML = '<option value="">Les plus proches</option>' + tris.map((t) => '<option value="' + t + '">' + echapper(TRIS[t].nom) + '</option>').join(''); $('tri').value = choix;
+    $('choix-tri').hidden = !tris.length || !lieu;
     if (!besoin || !lieu) {
-      pres = null; coucheTrouves.clearLayers(); $('trouves').innerHTML = ''; $('plus').hidden = true;
-      $('bilan').textContent = besoin ? 'Écrivez votre commune, ou touchez « Autour de moi ».' : lieu ? 'Choisissez ce que vous cherchez.' : '';
-      if (carte.getZoom() < ZOOM_POINTS) bulles(); rafraichir(); return;
+      vider(besoin ? 'Écrivez votre commune, ou touchez « Autour de moi ».' : lieu ? 'Choisissez ce que vous cherchez.' : ''); return;
     }
-    const parPrix = cle === 'ehpad' && $('tri').value === 'prix'; const nombre = montres || PAS;
+    const tri = TRIS[choix]; const nombre = montres || PAS; const source = besoin.cabinet ? chargerCabinets(besoin, choix === 'secteur') : charger;
     if (!montres) $('bilan').textContent = 'Recherche…';
     let r;
-    try { r = await O.autour({ departements: france.departements, charger, point, besoin: cle, nombre: nombre + 1, rayon: parPrix ? RAYON_PRIX : 0 }); } catch (erreur) { if (tour === demande) $('bilan').textContent = 'Les données n\'ont pas pu être chargées. Vérifiez votre connexion, puis recommencez.'; return; }
+    try { r = await O.autour({ departements: france.departements, charger: source, point, besoin: cle, nombre: nombre + 1, rayon: tri && tri.rayon, garder: tri && tri.garder }); } catch (erreur) { if (tour === demande) vider(navigator.onLine ? 'Les données n\'ont pas pu être chargées. Vérifiez votre connexion, puis recommencez.' : 'Cette recherche n\'a pas encore été faite sur cet appareil : elle attendra le retour du réseau.'); return; }
     if (tour !== demande) return;
-    if (parPrix) r = r.filter((x) => x.e.prix).sort((a, b) => a.e.prix - b.e.prix || a.km - b.km);
-    pres = { besoin, lieu: point, trouves: r.slice(0, nombre), montres: Math.min(nombre, r.length), parPrix };
+    if (tri && tri.ordre) r.sort((a, b) => tri.ordre(a, b) || a.km - b.km);
+    const releve = cle === 'maternite' ? await lireNaissances() : null; if (tour !== demande) return;
+    if (releve) $('consigne').insertAdjacentHTML('beforeend', direArrets(releve, point));
+    pres = { besoin, silencieuses: releve ? releve.silencieuses : [], derniere: releve && releve.derniere, lieu: point, trouves: r.slice(0, nombre), montres: Math.min(nombre, r.length) };
     const ou = point.ici ? 'votre position' : point.nom;
-    $('bilan').textContent = !r.length ? 'Rien de ce type à moins de ' + (parPrix ? RAYON_PRIX : O.PORTEE) + ' km ' + (/^[aeiouyhéèêàâîïôœ]/i.test(ou) ? 'd\'' : 'de ') + ou + ' dans le répertoire.'
-      : parPrix ? (r.length === 1 ? 'Un seul EHPAD dont le prix est connu' : r.length + ' EHPAD dont le prix est connu') + ' à moins de ' + RAYON_PRIX + ' km, les moins chers d\'abord.' : 'Les plus proches, à vol d\'oiseau.';
-    $('trouves').innerHTML = pres.trouves.map((x, i) => resultat(x, i)).join(''); F.adapter($('trouves'));
+    $('bilan').textContent = !r.length ? 'Rien de ce type à moins de ' + (tri && tri.rayon || O.PORTEE) + ' km ' + (/^[aeiouyhéèêàâîïôœ]/i.test(ou) ? 'd\'' : 'de ') + ou + (besoin.cabinet ? ' dans l\'annuaire.' : ' dans le répertoire.')
+      : tri ? tri.bilan(r.length) : 'Les plus proches, à vol d\'oiseau.';
+    $('trouves').innerHTML = pres.trouves.map((x, i) => (x.e.personnes ? cabinet(x, i) : resultat(x, i))).join(''); F.adapter($('trouves'));
     $('plus').hidden = r.length <= nombre;
+    $('feuille').hidden = Boolean(point.ici) || !point.code; if (!$('feuille').hidden) { $('feuille').firstElementChild.href = 'feuille.html#' + point.code + '/' + encodeURIComponent(point.nom); $('feuille').firstElementChild.textContent = 'Feuille à imprimer pour ' + point.nom; }
     if (!montres) { $('vue-trouver').scrollTop = petitEcran.matches ? $('consigne').offsetTop - $('vue-trouver').offsetTop : 0; cadrer(); }
     poserTrouves(); rafraichir();
     if (!$('voile').classList.contains('ouvert')) history.replaceState(null, '', adressePres() || location.pathname + location.search);
   }
 
+  /** Une adresse où exercent un ou plusieurs professionnels, avec leur secteur et leur téléphone. */
+  function cabinet({ e, km }, i) {
+    const seul = e.personnes.length === 1; const numeros = new Set(e.personnes.map((p) => p.telephone)); const commun = numeros.size === 1 && e.personnes[0].telephone;
+    const joindre = (telephone, nom) => F.appeler({ telephone, nom }, 'Appeler');
+    const personne = (p) => '<li>' + echapper(p.nom) + (p.secteur ? ' <small>' + SECTEURS[p.secteur] + '</small>' : '') + (!commun && p.telephone ? ' ' + joindre(p.telephone, p.nom) : '') + '</li>';
+    const reste = e.personnes.length - MONTRES; const coupe = reste > 1 ? MONTRES : e.personnes.length;
+    return '<li data-rang="' + i + '"><span class="rang">' + (i + 1) + '</span><div><b class="nom">' + echapper(nomDuLieu(e)) + '</b>'
+      + '<p class="ou">' + echapper((seul && e.adresse ? e.adresse + ', ' : '') + e.commune) + (e.approche ? '' : ' · <b>' + O.distance(km) + '</b>') + '</p>'
+      + (seul ? (e.personnes[0].secteur ? '<p class="ou">' + F.majuscule(SECTEURS[e.personnes[0].secteur]) + '</p>' : '')
+        : '<ul class="gens">' + e.personnes.slice(0, coupe).map(personne).join('') + '</ul>' + (coupe < e.personnes.length ? '<details><summary>Et ' + reste + ' autres</summary><ul class="gens">' + e.personnes.slice(coupe).map(personne).join('') + '</ul></details>' : ''))
+      + (e.approche ? '<p class="ou">Adresse que l\'atlas n\'a pas su placer : son repère est au centre de la commune.</p>' : '')
+      + '<p class="liens">' + (commun ? joindre(commun, nomDuLieu(e)) : '') + (e.approche ? '' : F.chemin({ latitude: e.latitude, longitude: e.longitude, nom: nomDuLieu(e) }, true)) + '</p></div></li>';
+  }
+
+  /** Ce qui aide à choisir, en une ligne : prix, classe de qualité, entrée. */
+  function atouts(e) {
+    return [e.prix && pres.besoin.cle === 'ehpad' && O.euros(e.prix) + ' par jour' + (e.prixAide ? ', avec l\'aide sociale' : ''), e.classe && pres.besoin.classes && 'classe ' + e.classe, e.acces === 1 && 'entrée sans marche'].filter(Boolean).join(' · ');
+  }
+
+  /** Sur la carte, un cabinet n'a pas de fiche : son repère ramène à sa ligne dans la liste. */
+  function montrerLigne(i) {
+    $('legende').classList.remove('repliee'); const li = $('trouves').children[i]; if (!li) return;
+    li.scrollIntoView({ block: 'center' }); const suite = li.querySelector('a, summary'); if (suite) suite.focus({ preventScroll: true });
+  }
+
   function resultat({ e, km }, i) {
+    const plus = atouts(e);
     return '<li data-rang="' + i + '"><span class="rang">' + (i + 1) + '</span><div><button type="button" class="nom" data-voir="' + reference(e) + '">' + echapper(titre(e.nom)) + '</button>'
-      + '<p class="ou">' + echapper(O.commune(e.commune)) + ' <b>' + O.distance(km) + '</b></p>' + (e.prix && pres.besoin.cle === 'ehpad' ? '<p class="ou">' + O.euros(e.prix) + ' par jour' + (e.prixAide ? ', avec l\'aide sociale' : '') + '</p>' : '')
+      + '<p class="ou">' + echapper(O.commune(e.commune)) + ' · <b>' + O.distance(km) + '</b></p>' + (plus ? '<p class="ou">' + F.majuscule(plus) + '</p>' : '') + (pres.silencieuses.includes(e.finess) ? '<p class="ou">Aucun accouchement déclaré fin ' + pres.derniere + ' : appelez avant de compter dessus.</p>' : '')
       + '<p class="liens">' + (/^\d{10}$/.test(e.telephone) ? F.appeler(e, 'Appeler') : '') + F.chemin(e, true) + boutonComparer(e) + '</p></div></li>';
   }
 
   function poserTrouves() {
     coucheTrouves.clearLayers(); if (!pres) return;
     L.circleMarker([pres.lieu.latitude, pres.lieu.longitude], { radius: 8, color: '#f5f0e1', weight: 3, fillColor: '#2b7a50', fillOpacity: 1 }).bindTooltip(echapper(pres.lieu.nom), { direction: 'top', offset: [0, -8] }).addTo(coucheTrouves);
-    plaquesTrouvees = pres.trouves.map(({ e }, i) => ({ ou: [e.latitude, e.longitude], texte: String(i + 1), l: i < 9 ? 26 : 32, h: 26, rang: i + 1, classe: 'trouve', bulle: echapper(titre(e.nom)), clic: () => ouvrir(e) }));
+    plaquesTrouvees = pres.trouves.map(({ e }, i) => ({ ou: [e.latitude, e.longitude], texte: String(i + 1), l: i < 9 ? 26 : 32, h: 26, rang: i + 1, classe: 'trouve', bulle: echapper(nomDuLieu(e)), clic: () => (e.personnes ? montrerLigne(i) : ouvrir(e)) }));
     poserPlaques(plaquesTrouvees, coucheTrouves, carte.getZoom());
   }
 
@@ -435,6 +449,28 @@
     }
     panier(); if (compares.size > 1) montrerComparaison();
   }
+
+  // ---- Application installée, et hors réseau ----
+
+  // Rien n'est gardé pour un simple visiteur : le service hors réseau ne démarre que dans l'application installée.
+  let installation = null; let garde = Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
+  const garder = () => { if ('serviceWorker' in navigator) navigator.serviceWorker.register('hors-reseau.js').then(() => { garde = true; }).catch(() => {}); };
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) garder();
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installation = e; });
+  window.addEventListener('appinstalled', () => { installation = null; garder(); });
+
+  async function installer() {
+    if (!installation) return;
+    const demande1 = installation; installation = null; demande1.prompt(); await demande1.userChoice; if ($('voile').classList.contains('ouvert')) propos();
+  }
+
+  async function effacer(bouton) {
+    for (const nom of await caches.keys()) if (nom === 'atlas-consulte') await caches.delete(nom);
+    bouton.textContent = 'C\'est effacé'; bouton.disabled = true;
+  }
+
+  const direReseau = () => { $('reseau').hidden = navigator.onLine; };
+  window.addEventListener('online', direReseau); window.addEventListener('offline', direReseau); direReseau();
 
   // ---- Démarrage ----
 

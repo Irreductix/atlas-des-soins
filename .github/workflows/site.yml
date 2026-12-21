@@ -42,8 +42,29 @@ jobs:
           curl -sSfL --retry 3 -o sources/arrondissements.json "https://geo.api.gouv.fr/communes?type=arrondissement-municipal&fields=nom,codesPostaux,codeDepartement,centre,population&format=json"
       - name: Prix des EHPAD
         run: node scripts/telecharger-ehpad.mjs sources/ehpad
+      - name: Annuaire santé, évaluations du médico-social, accessibilité, maternités
+        run: node scripts/telecharger.mjs sources
+      # Les positions déjà connues sont reprises : seules les adresses nouvelles sont demandées à l'IGN.
+      - uses: actions/cache@v6
+        with:
+          path: sources/positions.csv
+          key: positions-${{ github.run_id }}
+          restore-keys: positions-
+      - name: Positions des cabinets
+        run: node scripts/geocoder.mjs sources/ameli/ps.csv sources/positions.csv
+      # Le relevé publié la fois précédente porte l'historique des urgences et des maternités : sans lui, on ne publie pas.
+      # Seule une première publication (404) peut s'en passer.
+      - name: Relevé précédent des services
+        run: |
+          code=$(curl -sSL --retry 5 --retry-all-errors -o sources/services.json -w '%{http_code}' https://atlas-des-soins.irreductix.fr/donnees/services.json)
+          echo "réponse $code"
+          case "$code" in
+            200) node -e "JSON.parse(require('fs').readFileSync('sources/services.json', 'utf8')).actuels.urgences" ;;
+            404) rm -f sources/services.json ;;
+            *) exit 1 ;;
+          esac
       - name: Données et pages de l'atlas
-        run: node scripts/construire.mjs --finess sources/finess --has sources/valeurs.csv --ehpad sources/ehpad --communes sources/communes.json,sources/arrondissements.json --sortie site/donnees --pages site
+        run: node --max-old-space-size=6000 scripts/construire.mjs --finess sources/finess --has sources/valeurs.csv --ehpad sources/ehpad --communes sources/communes.json,sources/arrondissements.json --ameli sources/ameli --positions sources/positions.csv --essms sources/essms.xlsx --acceslibre sources/acceslibre.csv --maternites sources/maternites.csv --avant sources/services.json --sortie site/donnees --pages site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

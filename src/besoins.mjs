@@ -6,7 +6,7 @@ const soin = (cle) => (e) => e.soins.includes(cle);
 const activite = (motif, objet) => (e, autorisations) => autorisations.some((a) => !a.attente && motif.test(a.activite) && (!objet || objet.test(a.objet)));
 
 const DOMICILE = 'L\'adresse est celle du service : ses équipes viennent à domicile, dans les communes qu\'il dessert.';
-const CABINETS = 'Les professionnels installés en cabinet ne figurent pas dans le répertoire : l\'Assurance maladie en tient l\'annuaire.';
+const CABINETS = 'Pour un médecin ou un soignant installé à son compte, choisissez son métier dans la liste.';
 
 export const BESOINS = [
   { cle: 'urgences', groupe: 'Tout de suite', nom: 'Urgences', alerte: 'urgence', test: activite(/^Médecine d'urgence/, /Structure des urgences(?!,? pédiatrique)/i) },

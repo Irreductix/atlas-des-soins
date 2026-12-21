@@ -1,16 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
 
+import { accesDeLigne } from '../src/acceslibre.mjs';
 import { BESOINS, besoinsDe } from '../src/besoins.mjs';
+import { PROFESSIONS, completerTelephones, departementDe, empreinte, lireCabinets, positionSure, professionDeLigne, secteurDeLigne } from '../src/cabinets.mjs';
 import { lirePrix, prixAffiche, prixDeLigne } from '../src/ehpad.mjs';
 import { FAMILLES, rangFamille } from '../src/familles.mjs';
-import { autorisationDeLigne, decouper, etablissementDeLigne, regrouperAutorisations, soinDeLigne } from '../src/finess.mjs';
+import { evaluationDeLigne } from '../src/essms.mjs';
+import { autorisationDeLigne, decouper, etablissementDeLigne, lireCsv, regrouperAutorisations, soinDeLigne } from '../src/finess.mjs';
 import { VARIABLES, lireValeurs, qualiteDe } from '../src/has.mjs';
+import { fluxAtom, nouvellesDe } from '../src/flux.mjs';
 import { LOGOS, logoDe } from '../src/logos.mjs';
+import { arretsDe, releverMaternites } from '../src/maternites.mjs';
+import { mouvementsDe, releverServices } from '../src/mouvements.mjs';
+import { adresseLisible, nomLisible, nomPropre } from '../src/noms.mjs';
+import { pageMaternites } from '../src/pages.mjs';
+import { cleAdresse } from '../src/positions.mjs';
+import { lireXlsx } from '../src/xlsx.mjs';
 import { construire } from '../scripts/construire.mjs';
 
 vm.runInThisContext(readFileSync(new URL('../site/outils.js', import.meta.url), 'utf8'));
@@ -18,13 +29,13 @@ const O = globalThis.AtlasOutils; const F = globalThis.AtlasFiche;
 
 const ETABLISSEMENTS = ['finess_et', 'finess_ej', 'nom_court', 'nom_long', 'siret', 'categorie', 'categorie_libelle', 'domaine', 'etat', 'date_ouverture', 'date_premiere_autorisation', 'date_fermeture',
   'numero_voie', 'type_voie', 'libelle_voie', 'complement_voie', 'lieu_dit', 'adresse_ligne_4', 'code_postal', 'commune_acheminement', 'departement', 'departement_libelle', 'latitude', 'longitude', 'telephone',
-  'ege_porteuse_finess', 'ej_denomination', 'ej_statut_juridique_libelle', 'date_derniere_maj', 'secteur', 'ght_nom', 'ght_role', 'latitude_longitude_origine'];
+  'ege_porteuse_finess', 'ej_denomination', 'ej_statut_juridique_libelle', 'date_derniere_maj', 'secteur', 'ght_nom', 'ght_role', 'latitude_longitude_origine', 'code_commune_insee'];
 const ACTIVITES = ['finess_et', 'niveau', 'nature', 'nature_libelle', 'activite', 'activite_libelle', 'modalite_libelle', 'forme_libelle', 'mention_libelle', 'pratique_libelle', 'declaration_libelle', 'mode_fonctionnement_libelle', 'public_libelle', 'type_eml_libelle', 'nb_appareils', 'etat', 'statut', 'date_debut', 'date_fin'];
 const ligne = (colonnes, valeurs) => colonnes.map((c) => valeurs[c] ?? '').join(';');
 const etab = (v) => Object.fromEntries(ETABLISSEMENTS.map((c) => [c, v[c] ?? '']));
 
 const HOPITAL = { finess_et: '440000271', finess_ej: '440000289', nom_court: 'CHU NANTES HOTEL DIEU', nom_long: 'CHU DE NANTES SITE HOTEL DIEU', siret: '26440013600012', categorie: '101', categorie_libelle: 'Centre hospitalier régional (CHR)', domaine: 'SAN', etat: 'A', date_ouverture: '1967-01-01',
-  numero_voie: '1', type_voie: 'PL', libelle_voie: 'ALEXIS RICORDEAU', code_postal: '44093', commune_acheminement: 'NANTES CEDEX 1', departement: '44', departement_libelle: 'Loire-Atlantique', latitude: '47.2117', longitude: '-1.5536', telephone: '0240083333',
+  numero_voie: '1', type_voie: 'PL', libelle_voie: 'ALEXIS RICORDEAU', code_postal: '44093', commune_acheminement: 'NANTES CEDEX 1', departement: '44', code_commune_insee: '44109', departement_libelle: 'Loire-Atlantique', latitude: '47.2117', longitude: '-1.5536', telephone: '0240083333',
   ej_denomination: 'CHU DE NANTES', ej_statut_juridique_libelle: 'Etablissement Public Régional', date_derniere_maj: '2026-10-02T00:00:00', secteur: 'public', ght_nom: 'Loire Atlantique', ght_role: 'S', latitude_longitude_origine: 'source' };
 const ANNEXE = { ...HOPITAL, finess_et: '440044428', nom_court: 'AMP BIO CHU NANTES', nom_long: '', latitude: '', longitude: '', ege_porteuse_finess: '440000271', latitude_longitude_origine: '' };
 const PHARMACIE = { finess_et: '440012345', finess_ej: '440012344', nom_court: 'PHARMACIE DU PORT', categorie: '620', categorie_libelle: "Pharmacie d'Officine", domaine: 'SAN', etat: 'A', code_postal: '44000', commune_acheminement: 'NANTES', departement: '44', departement_libelle: 'Loire-Atlantique', latitude: '47.21', longitude: '-1.56', secteur: 'privé lucratif', latitude_longitude_origine: 'calcul' };
@@ -60,7 +71,7 @@ test('une ligne d\'activité devient une autorisation lisible, et les autorisati
 
 test('un établissement en activité garde son identité, sa position et sa famille', () => {
   const e = etablissementDeLigne(etab(HOPITAL), ['med', 'chir']);
-  assert.deepEqual([e.finess, e.nom, e.adresse, e.latitude, e.longitude, e.famille, e.positionCalculee, e.maj], ['440000271', 'CHU DE NANTES SITE HOTEL DIEU', '1 PL ALEXIS RICORDEAU', 47.2117, -1.5536, 0, false, '2026-10-02']);
+  assert.deepEqual([e.finess, e.nom, e.adresse, e.latitude, e.longitude, e.famille, e.positionCalculee, e.maj], ['440000271', 'CHU DE NANTES SITE HOTEL DIEU', '1 place ALEXIS RICORDEAU', 47.2117, -1.5536, 0, false, '2026-10-02']);
   assert.equal(FAMILLES[e.famille].cle, 'hopital');
   assert.equal(etablissementDeLigne(etab(ANNEXE)).latitude, null, 'pas de position inventée');
   assert.equal(etablissementDeLigne(etab(ANNEXE)).nom, 'AMP BIO CHU NANTES', 'le nom court quand le nom long manque');
@@ -168,6 +179,9 @@ test('autour d\'un point : les plus proches, même de l\'autre côté d\'une lim
   assert.deepEqual(await chercher({ nombre: 9 }), ['b tout près', 'c', 'a loin']);
   assert.deepEqual(await chercher({ rayon: 20 }), ['b tout près']);
   assert.deepEqual(await chercher({ besoin: 'dialyse' }), []);
+  contenu.A.push({ ...e('a mal situé', 47.0, 1.95), approche: true }, e('a bien situé', 47.0, 1.97));
+  assert.deepEqual(await chercher({ nombre: 2 }), ['a bien situé', 'a mal situé'], 'une adresse mal située ne passe pas pour la plus proche');
+  assert.deepEqual(await chercher({ nombre: 9, garder: (x) => /^a b/.test(x.nom) }), ['a bien situé']);
   assert.equal(O.distance(0.4), 'moins de 1 km'); assert.equal(O.distance(7.62), '7,6 km'); assert.equal(O.distance(34.4), '34 km');
   assert.match(O.itineraire(47.2, -1.5, 'Linux; Android 15'), /^geo:47\.2,-1\.5/);
   assert.match(O.itineraire(47.2, -1.5, 'iPhone'), /maps\.apple\.com/);
@@ -192,7 +206,7 @@ test('la construction écrit la France, un fichier par département, les fiches 
   writeFileSync(join(entree, 'activites.csv'), '﻿' + [ACTIVITES.join(';'), ...LIGNES_ACTIVITES.map((a) => ligne(ACTIVITES, a))].join('\n') + '\n');
   writeFileSync(join(entree, 'structures-resume.json'), JSON.stringify({ generatedAt: '2026-11-01T03:04:54Z' }));
   const communes = join(entree, 'communes.json'); const pages = join(sortie, '..', 'pages'); mkdirSync(pages);
-  writeFileSync(communes, JSON.stringify([{ nom: 'Nantes-en-Ratier', codesPostaux: ['38350'], codeDepartement: '38', centre: { coordinates: [5.8, 44.9] }, population: 400 }, { nom: 'Nantes', codesPostaux: ['44000', '44100'], codeDepartement: '44', centre: { coordinates: [-1.55, 47.21] }, population: 320000 }, { nom: 'Saint-Pierre', codesPostaux: ['97500'], codeDepartement: '975', centre: { coordinates: [-56.18, 46.78] }, population: 5400 }, { nom: 'Archipel', codesPostaux: [] }]));
+  writeFileSync(communes, JSON.stringify([{ nom: 'Nantes-en-Ratier', code: '38273', codesPostaux: ['38350'], codeDepartement: '38', centre: { coordinates: [5.8, 44.9] }, population: 400 }, { nom: 'Nantes', code: '44109', codesPostaux: ['44000', '44100'], codeDepartement: '44', centre: { coordinates: [-1.55, 47.21] }, population: 320000 }, { nom: 'Saint-Pierre', codesPostaux: ['97500'], codeDepartement: '975', centre: { coordinates: [-56.18, 46.78] }, population: 5400 }, { nom: 'Archipel', codesPostaux: [] }]));
   const france = await construire({ finess: entree, has: valeurs(entree), ehpad: dossierDePrix(), communes: [communes], pages, sortie });
 
   assert.deepEqual([france.etablissements, france.fiches, france.sansPosition, france.instantane, france.qualite], [4, 3, 1, '2026-11-01', true]);
@@ -204,7 +218,7 @@ test('la construction écrit la France, un fichier par département, les fiches 
   const departement = JSON.parse(readFileSync(join(sortie, 'departements', '44.json'), 'utf8'));
   const c = Object.fromEntries(departement.colonnes.map((n, i) => [n, i]));
   const hopital = departement.lignes.find((l) => l[c.finess] === '440000271');
-  assert.deepEqual([hopital[c.nom], hopital[c.soins], hopital[c.detail], hopital[c.latitude]], ['CHU DE NANTES SITE HOTEL DIEU', 'chir urg', 2, 47.2117]);
+  assert.deepEqual([hopital[c.nom], hopital[c.soins], hopital[c.detail], hopital[c.latitude]], ['CHU de Nantes Site Hôtel-Dieu', 'chir urg', 2, 47.2117]);
   assert.deepEqual(departement.lignes.find((l) => l[c.finess] === '440012345')[c.detail], 0, 'une pharmacie sans autorisation n\'a pas de fiche détaillée');
   assert.equal(departement.lignes.some((l) => l[c.finess] === '440099999'), false, 'un établissement fermé n\'est pas dans l\'atlas');
 
@@ -213,7 +227,7 @@ test('la construction écrit la France, un fichier par département, les fiches 
   const fiche = JSON.parse(readFileSync(join(sortie, 'fiches', '44', '440000271.json'), 'utf8'));
   assert.deepEqual([fiche.siret, fiche.ouverture, fiche.ejFiness, fiche.maj], ['26440013600012', '1967-01-01', '440000289', '2026-10-02']);
   assert.deepEqual(fiche.autorisations.map((g) => g.activite), ['Chirurgie', "Médecine d'urgence", 'Lactarium']);
-  assert.deepEqual(fiche.rattaches, [{ finess: '440044428', nom: 'AMP BIO CHU NANTES', commune: 'NANTES CEDEX 1', departement: '44' }]);
+  assert.deepEqual(fiche.rattaches, [{ finess: '440044428', nom: 'AMP Bio CHU Nantes', commune: 'Nantes Cedex 1', departement: '44' }]);
   assert.equal(fiche.qualite.certification.decision, 'Certifié');
   assert.deepEqual([fiche.logo.source, fiche.logo.ej], ['https://www.chu-nantes.fr/', undefined]);
 
@@ -222,7 +236,7 @@ test('la construction écrit la France, un fichier par département, les fiches 
 
   assert.deepEqual([hopital[c.besoins], JSON.parse(readFileSync(join(sortie, 'departements', '974.json'), 'utf8')).lignes[0].slice(c.besoins, c.prix + 1)], ['urgences chirurgie', ['ehpad', 72.4]]);
   assert.deepEqual(france.besoins.map((b) => [b.cle, b.n]), [['urgences', 1], ['pharmacie', 1], ['chirurgie', 1], ['ehpad', 1]], 'un besoin sans établissement n\'est pas proposé');
-  assert.deepEqual(JSON.parse(readFileSync(join(sortie, 'index', 'po.json'), 'utf8')), [['440012345', 'PHARMACIE DU PORT', 'NANTES', '44', 5]]);
+  assert.deepEqual(JSON.parse(readFileSync(join(sortie, 'index', 'po.json'), 'utf8')), [['440012345', 'Pharmacie du Port', 'Nantes', '44', 5]]);
   assert.equal(france.index.na, 2);
   assert.deepEqual(JSON.parse(readFileSync(join(sortie, 'communes', 'na.json'), 'utf8')).map((x) => x[0]), ['Nantes', 'Nantes-en-Ratier'], 'la plus peuplée d\'abord');
   assert.equal(O.chercherCommunes(JSON.parse(readFileSync(join(sortie, 'communes', 'pi.json'), 'utf8')), 'saint pierre et miquelon')[0][1], '97500', 'le territoire se trouve par son nom');
@@ -230,14 +244,14 @@ test('la construction écrit la France, un fichier par département, les fiches 
 
   assert.deepEqual(readdirSync(join(pages, 'etablissement')), ['440000271.html']);
   const html = readFileSync(join(pages, 'etablissement', '440000271.html'), 'utf8');
-  assert.match(html, /<title>CHU de Nantes Site Hotel Dieu : adresse, téléphone, soins<\/title>/);
+  assert.match(html, /<title>CHU de Nantes Site Hôtel-Dieu : adresse, téléphone, soins<\/title>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/atlas-des-soins\.irreductix\.fr\/etablissement\/440000271\.html">/);
   assert.match(html, /href="\.\.\/#44\/440044428"/, 'l\'annexe n\'a pas de page : le lien va à la carte');
   assert.match(html, /src="\.\.\/logos\//);
   assert.equal(JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)[1]).identifier.value, '440000271');
   assert.match(readFileSync(join(pages, 'departement', '44.html'), 'utf8'), /Les urgences.*440000271\.html/s);
   assert.equal(existsSync(join(pages, 'departement', '974.html')), false, 'pas de page pour un département sans établissement de soins');
-  assert.equal((readFileSync(join(pages, 'sitemap.xml'), 'utf8').match(/<loc>/g) || []).length, 4);
+  assert.equal((readFileSync(join(pages, 'sitemap.xml'), 'utf8').match(/<loc>/g) || []).length, 5);
 });
 
 test('les outils de la page : noms, dates, périodes, écarts, recherche, départements visibles', () => {
@@ -310,3 +324,134 @@ test('un logo se rattache par entité juridique ou par enseigne, et chacun a son
   assert.deepEqual(readdirSync(new URL('../site/logos/', import.meta.url)).sort(), LOGOS.map((l) => l.fichier).sort());
   const entites = LOGOS.flatMap((l) => l.ej); assert.equal(new Set(entites).size, entites.length, 'une entité porte deux logos');
 });
+
+test('les noms du répertoire deviennent lisibles', () => {
+  assert.equal(nomLisible('GHU APHP SORBONNE UNIVERSITE SITE SAINT ANTOINE'), 'Hôpital Saint-Antoine (AP-HP)');
+  assert.equal(nomLisible('CHU DE NANTES SITE HOTEL DIEU'), 'CHU de Nantes Site Hôtel-Dieu');
+  assert.equal(nomLisible(nomLisible('EHPAD RESIDENCE ST JOSEPH')), nomLisible('EHPAD RESIDENCE ST JOSEPH'), 'un nom déjà lisible ne change plus');
+  assert.equal(adresseLisible('12 B RUE DE LA GARE'), '12 B rue de la Gare');
+  assert.deepEqual(['4 boulevard DE GAULLE', '31 avenue FOCH', '2 rue du 8 Mai'].map(adresseLisible), ['4 boulevard de Gaulle', '31 avenue Foch', '2 rue du 8 Mai']);
+  assert.equal(nomPropre('LE GOFF-MARTIN'), 'Le Goff-Martin');
+  assert.equal(nomPropre('AURELIE'), 'Aurelie', 'on ne devine pas l\'accent d\'une personne');
+});
+
+const CABINET = { ps_activite_nom: 'MARTIN', ps_activite_prenom: 'LEA', specialite_code: '01', nature_exercice_libelle: 'Activité libérale', activite_particuliere_libelle: '', secteur_conventionnel_code: '1', option_tarifaire_code: '', coordonnees_voie: '3 RUE DU PORT', coordonnees_lieu_dit: '', coordonnees_code_postal: '44000', coordonnees_ville: 'NANTES', coordonnees_num_tel: '02 40 00 00 01', ps_activite_raison_sociale: '' };
+
+test('les professionnels en cabinet : métier, secteur, adresse partagée, retrait', async () => {
+  assert.equal(professionDeLigne(CABINET).cle, 'generaliste');
+  assert.equal(professionDeLigne({ ...CABINET, nature_exercice_libelle: 'Interdiction d\'exercer' }), null);
+  assert.equal(professionDeLigne({ ...CABINET, specialite_code: '99' }), null);
+  const secteur = (code, option, cle = 'generaliste') => secteurDeLigne({ secteur_conventionnel_code: code, option_tarifaire_code: option }, PROFESSIONS.find((p) => p.cle === cle));
+  assert.deepEqual([secteur('1', ''), secteur('3', ''), secteur('3', '3'), secteur('0', ''), secteur('1', '', 'infirmier')], [1, 2, 3, 4, 0]);
+  assert.deepEqual(['20000', '20200', '97150', '97133', '97400', '44000'].map(departementDe), ['2A', '2B', '978', '977', '974', '44']);
+  assert.equal(empreinte('Martin', 'Léa', '44000'), empreinte('MARTIN', 'LEA', '44000'));
+  assert.equal(new Set([...PROFESSIONS, ...BESOINS].map((p) => p.cle)).size, PROFESSIONS.length + BESOINS.length, 'aucune clé en double');
+
+  const dossier = mkdtempSync(join(tmpdir(), 'atlas-ameli-')); const colonnes = Object.keys(CABINET);
+  const lignes = [CABINET, { ...CABINET, ps_activite_nom: 'ABEL', ps_activite_prenom: 'JO', secteur_conventionnel_code: '3' }, { ...CABINET, coordonnees_voie: 'ADRESSE INCONNUE', ps_activite_nom: 'ZOLA' }, { ...CABINET, specialite_code: '50', ps_activite_raison_sociale: 'PHARMACIE DU PORT' }];
+  writeFileSync(join(dossier, 'ps.csv'), [colonnes, ...lignes.map((l) => colonnes.map((c) => l[c]))].map((l) => l.join(';')).join('\n') + '\n');
+  const r = await lireCabinets(dossier, new Map([[cleAdresse(CABINET), [47.21, -1.56]]]), () => [47.2, -1.5]);
+  const lieux = [...r.metiers.get('generaliste').get('44').values()];
+  assert.deepEqual(lieux[0], [47.21, -1.56, '3 rue du Port', '44000', 'Nantes', 0, [['Dr Jo Abel', '0240000001', 2], ['Dr Lea Martin', '0240000001', 1]]]);
+  assert.deepEqual([lieux[1][5], r.professionnels, r.approches], [1, 3, 1], 'une adresse introuvable est placée au centre de la commune, et le dit');
+
+  const foule = mkdtempSync(join(tmpdir(), 'atlas-foule-')); const hopital = Array.from({ length: 15 }, (_, i) => ({ ...CABINET, ps_activite_nom: 'INTERNE ' + i, coordonnees_num_tel: '' }));
+  writeFileSync(join(foule, 'ps.csv'), [colonnes, ...[CABINET, ...hopital].map((l) => colonnes.map((c) => l[c]))].map((l) => l.join(';')).join('\n') + '\n');
+  const f = await lireCabinets(foule, new Map(), () => [47.2, -1.5]);
+  assert.deepEqual([f.professionnels, f.hospitaliers, [...f.metiers.get('generaliste').get('44').values()][0][6].map((p) => p[0])], [1, 15, ['Dr Lea Martin']], 'les internes d\'un hôpital ne sont pas des cabinets');
+
+  const lus = O.cabinets(lieux, 'generaliste', '44');
+  assert.deepEqual([lus[0].personnes.length, lus[0].besoins, lus[1].approche], [2, ['generaliste'], true]);
+  assert.deepEqual(O.sansDepassement(lus).map((x) => x.personnes.map((p) => p.nom)), [['Dr Lea Martin'], ['Dr Lea Zola']]);
+
+  const pharmacie = { finess: '1', famille: 5, nom: 'PHARMACIE DU PORT', codePostal: '44000', latitude: 47.21, longitude: -1.56, telephone: '' };
+  assert.equal(completerTelephones([pharmacie], r.telephones, new Map()), 1);
+  assert.deepEqual([pharmacie.telephone, pharmacie.telephoneAmeli], ['0240000001', 1]);
+  const ailleurs = { ...pharmacie, telephone: '', nom: 'PHARMACIE CENTRALE', latitude: 47.25 };
+  assert.equal(completerTelephones([ailleurs], r.telephones, new Map()), 0, 'ni le même nom, ni le même endroit : pas de numéro');
+});
+
+/** Une archive zip sans compression, juste ce qu'il faut pour un classeur d'essai. */
+function zip(fichiers) {
+  const corps = []; const table = []; let place = 0;
+  for (const [nom, contenu] of Object.entries(fichiers)) {
+    const n = Buffer.from(nom); const c = Buffer.from(contenu); const tete = Buffer.alloc(30); tete.writeUInt32LE(0x04034b50); tete.writeUInt32LE(c.length, 18); tete.writeUInt32LE(c.length, 22); tete.writeUInt16LE(n.length, 26);
+    const entree = Buffer.alloc(46); entree.writeUInt32LE(0x02014b50); entree.writeUInt32LE(c.length, 20); entree.writeUInt32LE(c.length, 24); entree.writeUInt16LE(n.length, 28); entree.writeUInt32LE(place, 42);
+    corps.push(tete, n, c); table.push(entree, n); place += 30 + n.length + c.length;
+  }
+  const t = Buffer.concat(table); const fin = Buffer.alloc(22); fin.writeUInt32LE(0x06054b50); fin.writeUInt16LE(table.length / 2, 8); fin.writeUInt16LE(table.length / 2, 10); fin.writeUInt32LE(t.length, 12); fin.writeUInt32LE(place, 16);
+  return Buffer.concat([...corps, t, fin]);
+}
+
+test('les évaluations du médico-social et l\'accessibilité', async () => {
+  const classeur = join(mkdtempSync(join(tmpdir(), 'atlas-xlsx-')), 'essai.xlsx');
+  writeFileSync(classeur, zip({ 'xl/sharedStrings.xml': '<sst><si><t>finess_geo</t></si><si><r><t>Saint </t></r><r><t>Jean &amp; Cie</t></r></si></sst>', 'xl/worksheets/sheet1.xml': '<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>inutile</t></is></c><c r="C1" t="inlineStr"><is><t>nom</t></is></c></row><row r="2"><c r="A2"><v>440000271</v></c><c r="C2" t="s"><v>1</v></c></row></sheetData>' }));
+  assert.deepEqual([...lireXlsx(classeur, ['finess_geo', 'nom'])], [{ finess_geo: '440000271', nom: 'Saint Jean & Cie' }]);
+
+  const l = { indice_qualite: 'B', moy_objectifs_100: '81.26', eval_date_fin: '45292', multi_essms: '0', nb_ci: '18', nb_ci_sup_3_5: '15', cotation_chapitre_1: '3.456', cotation_chapitre_2: '3', cotation_chapitre_3: '' };
+  assert.deepEqual(evaluationDeLigne(l), { classe: 'B', note: 81.3, date: '2024-01-01', commune: 0, imperatifs: [15, 18], chapitres: [['La personne accompagnée', 3.46], ['Les professionnels', 3]] });
+  assert.equal(evaluationDeLigne({ ...l, indice_qualite: '' }), null);
+
+  assert.deepEqual(accesDeLigne({ entree_plain_pied: 'True', sanitaires_adaptes: 'False' }), { marche: 0, lignes: [['Entrée', 'de plain-pied'], ['Toilettes adaptées', 'non']] });
+  assert.equal(accesDeLigne({ entree_plain_pied: 'False', entree_marches: '2' }).marche, 1);
+  assert.deepEqual(accesDeLigne({ entree_plain_pied: 'False', entree_marches: '2', entree_marches_rampe: 'fixe' }), { marche: 0, lignes: [['Entrée', '2 marches, avec une rampe']] });
+  assert.equal(accesDeLigne({ entree_plain_pied: '' }), null, 'une entrée non décrite ne dit rien');
+
+  const csv = join(mkdtempSync(join(tmpdir(), 'atlas-csv-')), 'a.csv'); writeFileSync(csv, 'id,commentaire\n1,"deux\nlignes, une virgule"\n2,fin\n');
+  const lus = []; for await (const x of lireCsv(csv)) lus.push(x.commentaire);
+  assert.deepEqual(lus, ['deux\nlignes, une virgule', 'fin']);
+});
+
+test('ce qui a ouvert ou fermé : un déménagement ne compte pas, un service qui disparaît se voit au relevé suivant', () => {
+  const p = (finess, ouverture, fermeture, commune = 'Nantes') => ({ finess, nom: 'Pharmacie ' + finess, categorie: '620', departement: '44', commune, latitude: null, longitude: null, ouverture, fermeture });
+  const m = mouvementsDe([p('1', '1990-01-01', '2026-03-01'), p('2', '2026-03-15', ''), p('3', '1990-01-01', '2026-05-01', 'Rezé'), p('4', '2026-06-01', '', 'Clisson'), p('5', '1990-01-01', '2024-01-01'), { ...p('6', '', '2026-05-01'), categorie: '355' }], '2026-12-01');
+  assert.deepEqual([m.depuis, m.remplaces, m.liste.map((x) => [x.sens, x.e.finess])], ['2025-12-01', 1, [['ouvre', '4'], ['ferme', '3']]]);
+
+  const lieu = (finess) => ({ finess, nom: 'CH ' + finess, commune: 'Nantes', departement: '44', inutile: 1 });
+  const premier = releverServices({ maternite: [lieu('1'), lieu('2')] }, '2026-12-01', null);
+  assert.deepEqual([premier.debut, premier.changements], ['2026-12-01', []]);
+  const second = releverServices({ maternite: [lieu('2'), lieu('3')] }, '2027-01-01', premier);
+  assert.deepEqual(second.changements.map((c) => [c.sens, c.finess, c.entre]), [['ferme', '1', ['2026-12-01', '2027-01-01']], ['ouvre', '3', ['2026-12-01', '2027-01-01']]]);
+  assert.deepEqual(releverServices({ maternite: [lieu('2'), lieu('3')] }, '2027-01-01', second).changements.length, 2, 'reconstruire le même mois n\'ajoute rien');
+});
+
+test('hors réseau : tous les fichiers du socle existent', () => {
+  const site = new URL('../site/', import.meta.url);
+  const service = readFileSync(new URL('hors-reseau.js', site), 'utf8');
+  const fichiers = [.../FICHIERS = \[(.*?)\];/s.exec(service)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((f) => f !== './' && !f.startsWith('donnees/'));
+  const manifeste = JSON.parse(readFileSync(new URL('atlas.webmanifest', site), 'utf8'));
+  for (const f of [...fichiers, ...manifeste.icons.map((i) => i.src)]) assert.ok(existsSync(new URL(f, site)), f);
+  assert.match(readFileSync(new URL('index.html', site), 'utf8'), /rel="manifest" href="atlas\.webmanifest"/);
+});
+
+test('une maternité arrêtée est sortie de la liste pour de bon ; un déménagement dans la même commune n\'en est pas un', () => {
+  const an = (...l) => new Map(l.map(([finess, insee, accouchements]) => [finess, { finess, nom: 'M' + finess, insee, commune: 'C' + insee, accouchements }]));
+  const annees = new Map([[2021, an(['1', 'a', 500], ['2', 'b', 300], ['3', 'c', 200], ['5', 'e', 90])], [2022, an(['1', 'a', 510], ['4', 'b', 310], ['5', 'e', 80])], [2023, an(['1', 'a', 520], ['4', 'b', 320], ['3', 'c', 150])]]);
+  const { derniere, comptes, fermees } = arretsDe(annees);
+  assert.deepEqual([derniere, comptes], [2023, [[2021, 4], [2022, 3], [2023, 3]]]);
+  assert.deepEqual(fermees.map((m) => [m.finess, m.annee, m.accouchements]), [['5', 2023, 80]], 'la 2 a déménagé, la 3 est revenue');
+
+  const e = (finess, latitude) => ({ finess, nom: 'Maternité ' + finess, commune: 'Ville Cedex 2', departement: '44', latitude, longitude: 0 });
+  const releve = releverMaternites(annees, () => ({ nom: 'Ancienne', commune: 'Bourg', departement: '44', latitude: 47, longitude: 0 }), [e('1', 47.5), e('5', 47), e('4', 47.1), e('6', 49)]);
+  assert.deepEqual(releve.silencieuses, ['5'], 'encore autorisée, mais plus d\'accouchement déclaré');
+  assert.deepEqual(releve.fermees[0].suites.map((s) => [s.finess, s.commune]), [['4', 'Ville'], ['1', 'Ville']], 'les plus proches, sans celle qui s\'est arrêtée');
+  assert.match(pageMaternites({ naissances: releve, departements: [{ code: '44', nom: 'Loire-Atlantique' }], avecPage: new Set() }), /Ancienne<\/b> <small>· Bourg · 2023 · 80 accouchements/);
+});
+
+test('le flux d\'un département est un fichier Atom bien formé', () => {
+  const mouvements = { liste: [{ sens: 'ferme', type: 'pharmacie', date: '2026-09-01', e: { finess: '440012345', nom: 'Pharmacie <du> Port & Cie', commune: 'Nantes', departement: '44' } }] };
+  const services = { changements: [{ sens: 'ferme', service: 'maternite', entre: ['2026-10-01', '2026-11-01'], finess: '440000271', nom: 'CH', commune: 'Ancenis', departement: '44' }] };
+  const nouvelles = nouvellesDe(mouvements, services); assert.deepEqual(nouvelles.map((n) => n.date), ['2026-11-01', '2026-09-01']);
+  const flux = fluxAtom({ fichier: '44', nom: 'Loire-Atlantique', lien: 'departement/44.html', nouvelles, maj: '2026-11-01' });
+  assert.match(flux, /Fermeture : Pharmacie &lt;du&gt; Port &amp; Cie \(Nantes\)/); assert.match(flux, /<updated>2026-11-01T00:00:00Z<\/updated>/);
+  assert.equal((flux.match(/<entry>/g) || []).length, 2);
+});
+
+test('la position d\'un cabinet est écartée quand elle tombe loin de sa commune', () => {
+  const l = (coordonnees_voie, coordonnees_code_postal) => ({ coordonnees_voie, coordonnees_code_postal });
+  assert.deepEqual(positionSure(l('4 rue Bory', '97410'), [-21.33, 55.47], [-21.31, 55.5]), [-21.33, 55.47]);
+  assert.equal(positionSure(l('4 rue Bory', '97410'), [14.77, -61.17], [-21.31, 55.5]), null, 'l\'autre Saint-Pierre');
+  assert.equal(positionSure(l('', '44700'), [47.27, -1.62], [47.27, -1.62]), null, 'sans rue, rien n\'est sûr');
+  assert.deepEqual(positionSure(l('Bourg', '97370'), [3.64, -54.03], [2.9, -53.2]), [3.64, -54.03], 'les communes de Guyane sont vastes');
+});
+
